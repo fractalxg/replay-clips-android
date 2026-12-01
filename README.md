@@ -7,7 +7,7 @@ App Android para salvar os últimos segundos de uma partida. Requer Android 10 o
 1. Em **Configurações**, escolha de 5 segundos a 3 minutos e selecione a qualidade desejada. A duração padrão é 30 segundos.
 2. Para gravar o som do jogo, deixe **Áudio interno do jogo** ativado e permita a gravação de áudio quando o Android solicitar. A faixa AAC recebe o áudio de reprodução que os apps permitem compartilhar.
 3. Para usar o botão sobre o jogo, ative **Botão flutuante** e autorize a sobreposição nas configurações do Android.
-4. Toque em **Iniciar captura**, autorize a captura e abra o jogo em paisagem. Escolha a tela inteira no seletor do Android se precisar ver o botão na captura de tela. Toque em **Salvar** no botão flutuante ou em **Salvar clipe** na notificação.
+4. Toque em **Iniciar captura**, autorize a captura e abra o jogo em paisagem. No Android 14 ou superior, escolha **Um app** no seletor e selecione Fortnite para capturar só a janela do jogo. O botão flutuante usa uma janela protegida para ficar fora da gravação. Toque em **Salvar** no botão flutuante ou em **Salvar clipe** na notificação.
 
 | Qualidade | Resolução | FPS alvo | Bitrate alvo de vídeo |
 | --- | --- | --- | --- |
@@ -28,8 +28,8 @@ Baixe **ReplayClips.apk** em [Releases](https://github.com/fractalxg/replay-clip
 Para publicar uma nova versão a partir do commit atual, escolha uma tag inédita:
 
 ```sh
-git tag -a v0.2.4 -m "Replay Clips v0.2.4"
-git push origin v0.2.4
+git tag -a v0.2.5 -m "Replay Clips v0.2.5"
+git push origin v0.2.5
 ```
 
 O workflow executa os testes unitários e o lint, compila e verifica a assinatura do APK antes de publicar o asset. A assinatura de depuração pode mudar entre releases. Se o Android exigir uma reinstalação, os vídeos publicados na galeria podem ser encontrados no app com **Localizar clipes de uma instalação anterior**.

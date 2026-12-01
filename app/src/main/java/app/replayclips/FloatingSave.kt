@@ -18,7 +18,8 @@ internal class FloatingSave(context: Context, save: () -> Unit) {
     private val layout = WindowManager.LayoutParams(
         (78 * density).roundToInt(), (48 * density).roundToInt(),
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_SECURE,
+        PixelFormat.TRANSLUCENT
     ).apply {
         gravity = Gravity.TOP or Gravity.LEFT
         x = (16 * density).roundToInt()
