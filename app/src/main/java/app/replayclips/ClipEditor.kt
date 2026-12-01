@@ -49,7 +49,10 @@ private fun Clip.mediaItem(portion: Cut): MediaItem =
 @OptIn(UnstableApi::class)
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ClipEditor(clip: Clip, exporting: Boolean, close: () -> Unit, export: (List<Cut>, Boolean) -> Unit) {
+internal fun ClipEditor(clip: Clip, exporting: Boolean, close: () -> Unit, rename: (String) -> Unit,
+    export: (List<Cut>, Boolean) -> Unit) {
+    var renameOpen by remember(clip.uri) { mutableStateOf(false) }
+    var clipName by remember(clip.uri, clip.name) { mutableStateOf(clip.name) }
     val total = clip.duration
     var selected by remember(clip.uri) {
         mutableStateOf(0f..minOf(3000f, total.toFloat()))
@@ -99,6 +102,9 @@ internal fun ClipEditor(clip: Clip, exporting: Boolean, close: () -> Unit, expor
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text("Editar clipe", style = MaterialTheme.typography.titleLarge)
+                TextButton(onClick = { stopPreview(); renameOpen = true }, enabled = !exporting) {
+                    Text("Renomear clipe")
+                }
                 AndroidView(
                     factory = { viewContext -> SurfaceView(viewContext).also(player::setVideoSurfaceView) },
                     modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9)
@@ -162,6 +168,28 @@ internal fun ClipEditor(clip: Clip, exporting: Boolean, close: () -> Unit, expor
                 TextButton(onClick = close, enabled = !exporting) { Text("Fechar") }
             }
         }
+    }
+    if (renameOpen) {
+        val trimmed = clipName.trim()
+        val filename = if (trimmed.endsWith(".mp4", ignoreCase = true)) trimmed else "$trimmed.mp4"
+        val stem = filename.dropLast(4).trim()
+        val valid = stem.isNotEmpty() && stem != "." && stem != ".." && filename.length <= 140 &&
+            filename.none { it == '/' || it.code == 92 || it.isISOControl() }
+        AlertDialog(
+            onDismissRequest = { renameOpen = false },
+            title = { Text("Renomear clipe") },
+            text = { OutlinedTextField(value = clipName, onValueChange = { clipName = it },
+                label = { Text("Nome do clipe") }, singleLine = true) },
+            confirmButton = {
+                TextButton(onClick = {
+                    renameOpen = false
+                    rename(filename)
+                }, enabled = valid && filename != clip.name) { Text("Salvar nome") }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameOpen = false }) { Text("Cancelar") }
+            }
+        )
     }
     if (confirmReplace) {
         AlertDialog(

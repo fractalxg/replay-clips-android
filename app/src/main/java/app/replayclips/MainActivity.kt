@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.app.RecoverableSecurityException
 import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
@@ -12,7 +13,6 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.Settings
-import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -32,7 +32,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
@@ -57,14 +56,25 @@ class MainActivity : ComponentActivity() {
             val retry = pendingDelete
             val removed = retry == null ||
                 runCatching { contentResolver.delete(retry, null, null) > 0 }.getOrDefault(false)
+            if (removed) pendingCoverDelete?.let { deleteClipCover(this, it) }
             showDeleteResult(removed, replacement)
             refresh++
         } else if (replacement) {
             showDeleteResult(false, true)
         }
         pendingDelete = null
+        pendingCoverDelete = null
         pendingReplacement = false
     }
+    private val renameConsent = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        val pending = pendingRename
+        pendingRename = null
+        if (result.resultCode == Activity.RESULT_OK && pending != null) {
+            renameClip(pending.first, pending.second, requestPermission = false)
+        }
+    }
+    private var pendingRename: Pair<Uri, String>? = null
+    private var pendingCoverDelete: Uri? = null
     private var pendingDelete: Uri? = null
     private var pendingReplacement = false
     private var refresh by mutableIntStateOf(0)
@@ -80,6 +90,10 @@ class MainActivity : ComponentActivity() {
         overlayForSession = savedInstanceState?.getBoolean("overlayForSession") ?: false
         pendingDelete = savedInstanceState?.getString("pendingDelete")?.let(Uri::parse)
         pendingReplacement = savedInstanceState?.getBoolean("pendingReplacement") ?: false
+        pendingCoverDelete = savedInstanceState?.getString("pendingCoverDelete")?.let(Uri::parse)
+        val renameUri = savedInstanceState?.getString("renameUri")?.let(Uri::parse)
+        val renameName = savedInstanceState?.getString("renameName")
+        pendingRename = if (renameUri != null && renameName != null) renameUri to renameName else null
         enableEdgeToEdge()
         setContent {
             val status by CaptureService.status.collectAsState()
@@ -88,6 +102,9 @@ class MainActivity : ComponentActivity() {
                 value = withContext(Dispatchers.IO) { readClips() }
             }
             var options by remember { mutableStateOf(CaptureOptions.read(this)) }
+            val displayPreferences = remember { getSharedPreferences("clipLibrary", MODE_PRIVATE) }
+            var compactClips by remember { mutableStateOf(displayPreferences.getBoolean("compact", false)) }
+            var playing by remember { mutableStateOf<Clip?>(null) }
             var editing by remember { mutableStateOf<Clip?>(null) }
             var deleting by remember { mutableStateOf<Clip?>(null) }
             var exporting by remember { mutableStateOf(false) }
@@ -135,22 +152,26 @@ class MainActivity : ComponentActivity() {
                                     stop = { command(CaptureService.STOP) }
                                 )
                             }
-                            item { Text("Clipes salvos", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.tertiary) }
-                            if (clips.isEmpty()) item { Text("Os clipes aparecem aqui e na galeria.") }
-                            items(clips, key = { it.uri.toString() }) { clip ->
-                                Surface(modifier = Modifier.fillMaxWidth(), shape = panelCardShape) {
-                                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        ClipThumbnail(clip.uri)
-                                        Text(clip.name, style = MaterialTheme.typography.titleSmall)
-                                        val size = String.format(Locale.forLanguageTag("pt-BR"), "%.2f MB", clip.bytes / 1_000_000.0)
-                                        Text("$size • ${clipTime(clip.duration)} • ${DateFormat.format("dd/MM/yy HH:mm", clip.dateMillis)}", color = palette.muted)
-                                        Row {
-                                            TextButton(onClick = { play(clip.uri) }) { Text("Reproduzir") }
-                                            TextButton(onClick = { editing = clip }, enabled = clip.duration > 0) { Text("Editar") }
-                                            TextButton(onClick = { deleting = clip }) { Text("Excluir") }
-                                        }
+                            item {
+                                Column {
+                                    Text("Clipes salvos", style = MaterialTheme.typography.titleLarge,
+                                        color = MaterialTheme.colorScheme.tertiary)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FilterChip(selected = !compactClips, onClick = {
+                                            compactClips = false
+                                            displayPreferences.edit().putBoolean("compact", false).apply()
+                                        }, label = { Text("Imagem grande") })
+                                        FilterChip(selected = compactClips, onClick = {
+                                            compactClips = true
+                                            displayPreferences.edit().putBoolean("compact", true).apply()
+                                        }, label = { Text("Lista") })
                                     }
                                 }
+                            }
+                            if (clips.isEmpty()) item { Text("Os clipes aparecem aqui e na galeria.") }
+                            items(clips, key = { it.uri.toString() }) { clip ->
+                                ClipCard(clip, compactClips, play = { playing = clip },
+                                    edit = { editing = clip }, delete = { deleting = clip })
                             }
                             item {
                                 val galleryPermissionGranted = refresh.let {
@@ -194,8 +215,10 @@ class MainActivity : ComponentActivity() {
                         dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancelar") } }
                     )
                 }
-                editing?.let { clip ->
-                    ClipEditor(clip, exporting, close = { editing = null }) { kept, replaceOriginal ->
+                playing?.let { ClipPlayer(it) { playing = null } }
+                editing?.let { original ->
+                    val clip = clips.firstOrNull { it.uri == original.uri } ?: original
+                    ClipEditor(clip, exporting, close = { editing = null }, rename = { renameClip(clip.uri, it) }) { kept, replaceOriginal ->
                         exporting = true
                         scope.launch {
                             try {
@@ -227,6 +250,9 @@ class MainActivity : ComponentActivity() {
         outState.putBoolean("overlayForSession", overlayForSession)
         outState.putString("pendingDelete", pendingDelete?.toString())
         outState.putBoolean("pendingReplacement", pendingReplacement)
+        outState.putString("pendingCoverDelete", pendingCoverDelete?.toString())
+        outState.putString("renameUri", pendingRename?.first?.toString())
+        outState.putString("renameName", pendingRename?.second)
     }
 
     private fun begin(options: CaptureOptions, withOverlay: Boolean) {
@@ -283,7 +309,9 @@ class MainActivity : ComponentActivity() {
 
     private fun deleteClip(uri: Uri, replacement: Boolean = false) {
         try {
-            showDeleteResult(contentResolver.delete(uri, null, null) > 0, replacement)
+            val removed = contentResolver.delete(uri, null, null) > 0
+            if (removed) deleteClipCover(this, uri)
+            showDeleteResult(removed, replacement)
             refresh++
         } catch (failure: SecurityException) {
             runCatching {
@@ -294,9 +322,11 @@ class MainActivity : ComponentActivity() {
                     (failure as RecoverableSecurityException).userAction.actionIntent
                 }
                 pendingReplacement = replacement
+                pendingCoverDelete = uri
                 deleteConsent.launch(IntentSenderRequest.Builder(request.intentSender).build())
             }.onFailure {
                 pendingDelete = null
+                pendingCoverDelete = null
                 pendingReplacement = false
                 showDeleteResult(false, replacement)
             }
@@ -313,11 +343,29 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun play(uri: Uri) {
-        runCatching {
-            startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-        }.onFailure { message("Abra o vídeo pela galeria.") }
+    private fun renameClip(uri: Uri, filename: String, requestPermission: Boolean = true) {
+        try {
+            val values = ContentValues().apply { put(MediaStore.Video.Media.DISPLAY_NAME, filename) }
+            check(contentResolver.update(uri, values, null, null) > 0)
+            refresh++
+            message("Nome do clipe atualizado.")
+        } catch (failure: SecurityException) {
+            runCatching {
+                check(requestPermission)
+                val permission = if (Build.VERSION.SDK_INT >= 30) {
+                    MediaStore.createWriteRequest(contentResolver, listOf(uri))
+                } else {
+                    (failure as RecoverableSecurityException).userAction.actionIntent
+                }
+                pendingRename = uri to filename
+                renameConsent.launch(IntentSenderRequest.Builder(permission.intentSender).build())
+            }.onFailure {
+                pendingRename = null
+                message("Não foi possível renomear o clipe.")
+            }
+        } catch (failure: Exception) {
+            message("Não foi possível renomear o clipe.")
+        }
     }
 
     private fun message(text: String) {
