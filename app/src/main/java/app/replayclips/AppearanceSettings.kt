@@ -56,16 +56,21 @@ internal fun BlackHolePreview(options: CaptureOptions) {
                         update = { it.updatePalette(options.iconPalette) },
                         modifier = Modifier.size(options.iconSizeDp.dp)
                     )
-                    AnimatedVisibility(saved, enter = fadeIn() + scaleIn(initialScale = 0.65f), exit = fadeOut()) {
-                        Surface(color = Color(0xFF36220D), contentColor = Color(0xFFFFF6A6), shape = CircleShape) {
-                            Text("CLIPE SALVO!", Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
-                        }
-                    }
+                    PreviewSaved(saved)
                     Text("Toque para testar", Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
                         style = MaterialTheme.typography.labelSmall)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PreviewSaved(saved: Boolean) {
+    AnimatedVisibility(saved, enter = fadeIn() + scaleIn(initialScale = 0.65f), exit = fadeOut()) {
+        Surface(color = Color(0xFF36220D), contentColor = Color(0xFFFFF6A6), shape = CircleShape) {
+            Text("CLIPE SALVO!", Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
         }
     }
 }
