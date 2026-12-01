@@ -81,7 +81,9 @@ internal class FloatingSave(
         val origin = IntArray(2)
         button.getLocationOnScreen(origin)
         val view = GravityRipple(context, origin[0] + button.width / 2f,
-            origin[1] + button.height / 2f, palette) { clearGravityRipple() }
+            origin[1] + button.height / 2f, palette) { finished ->
+            if (ripple === finished) clearGravityRipple()
+        }
         windows.addView(view, GravityRipple.window())
         ripple = view
     }

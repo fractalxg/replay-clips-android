@@ -17,7 +17,7 @@ internal class GravityRipple(
     private val originX: Float,
     private val originY: Float,
     private val palette: Palette,
-    private val onFinished: () -> Unit
+    private val onFinished: (GravityRipple) -> Unit
 ) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val location = IntArray(2)
@@ -34,7 +34,7 @@ internal class GravityRipple(
         if (elapsed >= DURATION_MS || !ValueAnimator.areAnimatorsEnabled()) {
             if (!finished) {
                 finished = true
-                post { onFinished() }
+                post { onFinished(this) }
             }
             return
         }
@@ -74,7 +74,7 @@ internal class GravityRipple(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_SECURE,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
