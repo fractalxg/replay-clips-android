@@ -34,7 +34,7 @@ internal fun AppearanceSettings(options: CaptureOptions, change: (CaptureOptions
                 AndroidView(
                     factory = { FloatingSave.BlackHole(it, options.iconPalette) },
                     update = { it.updatePalette(options.iconPalette) },
-                    modifier = Modifier.size(options.iconSize.dp.dp)
+                    modifier = Modifier.size(options.iconSize.diameterDp.dp)
                 )
             }
             PalettePicker("Cores do app", options.appPalette) { change(options.copy(appPalette = it)) }

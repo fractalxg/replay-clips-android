@@ -37,7 +37,7 @@ internal class FloatingSave(
 
     @SuppressLint("RtlHardcoded")
     private val layout = WindowManager.LayoutParams(
-        dp(size.dp), dp(size.dp), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        dp(size.diameterDp), dp(size.diameterDp), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_SECURE,
         PixelFormat.TRANSLUCENT
     ).apply {
@@ -55,7 +55,7 @@ internal class FloatingSave(
 
     fun updateAppearance(palette: Palette, size: FloatingSize) {
         button.updatePalette(palette)
-        val pixels = dp(size.dp)
+        val pixels = dp(size.diameterDp)
         if (button.isAttachedToWindow && layout.width != pixels) {
             val screen = context.resources.displayMetrics
             val offset = (layout.width - pixels) / 2
@@ -194,21 +194,7 @@ internal class FloatingSave(
         private var savingSince: Long? = null
         private var savedAt: Long? = null
 
-        fun updateAppearance(palette: Palette, size: FloatingSize) {
-        button.updatePalette(palette)
-        val pixels = dp(size.dp)
-        if (button.isAttachedToWindow && layout.width != pixels) {
-            val screen = context.resources.displayMetrics
-            val offset = (layout.width - pixels) / 2
-            layout.x = (layout.x + offset).coerceIn(0, (screen.widthPixels - pixels).coerceAtLeast(0))
-            layout.y = (layout.y + offset).coerceIn(0, (screen.heightPixels - pixels).coerceAtLeast(0))
-            layout.width = pixels
-            layout.height = pixels
-            windows.updateViewLayout(button, layout)
-        }
-    }
-
-    fun startSaving() {
+        fun startSaving() {
             savedAt = null
             savingSince = SystemClock.uptimeMillis()
             invalidate()

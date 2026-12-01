@@ -97,6 +97,12 @@ class MainActivity : ComponentActivity() {
                 options = next
                 next.store(this@MainActivity)
             }
+            SideEffect {
+                androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = options.appPalette.light
+                    isAppearanceLightNavigationBars = options.appPalette.light
+                }
+            }
             MaterialTheme(colorScheme = options.appPalette.appColors()) {
                 Scaffold(
                     topBar = {

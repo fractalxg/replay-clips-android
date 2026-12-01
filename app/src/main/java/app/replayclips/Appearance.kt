@@ -44,7 +44,7 @@ internal fun Palette.appColors() = if (light) lightColorScheme(
     outline = lerp(Color(0xFFA59AB1), Color(accent), 0.25f)
 )
 
-enum class FloatingSize(val label: String, val dp: Int) {
+enum class FloatingSize(val label: String, val diameterDp: Int) {
     SMALL("Pequeno", 48),
     MEDIUM("Médio", 60),
     LARGE("Grande", 76),
