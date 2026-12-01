@@ -1,6 +1,7 @@
 package app.replayclips
 
 import android.animation.ValueAnimator
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -33,24 +36,36 @@ internal fun BlackHolePreview(options: CaptureOptions, latestClip: Uri?) {
     val context = LocalContext.current.applicationContext
     val previewSource by rememberUpdatedState(latestClip)
     val previewFrames by rememberUpdatedState(options.orbitFrames)
+    val previewWaves by rememberUpdatedState(options.gravityRipple)
     var icon by remember { mutableStateOf<FloatingSave.BlackHole?>(null) }
     var demonstration by remember { mutableIntStateOf(0) }
     var saved by remember { mutableStateOf(false) }
+    var wave by remember { mutableIntStateOf(0) }
+    var waveFrame by remember { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(demonstration, icon) {
         val view = icon ?: return@LaunchedEffect
         if (demonstration == 0) return@LaunchedEffect
         saved = false
+        wave = 0
+        waveFrame = null
         view.startSaving()
         val animated = ValueAnimator.areAnimatorsEnabled()
-        val frames = if (previewFrames && animated) withContext(Dispatchers.IO) {
+        val frames = if ((previewFrames || previewWaves) && animated) withContext(Dispatchers.IO) {
             val thumbnails = previewSource?.let { OrbitFrames.read(context, it) }.orEmpty()
             thumbnails.ifEmpty { OrbitFrames.samples() }
         } else emptyList()
+        if (previewWaves && animated) {
+            waveFrame = frames.firstOrNull()
+            wave = 1
+        }
         delay(510)
         delay(view.finishSaving(saved = true, tiles = if (previewFrames) frames else emptyList()))
+        waveFrame = null
+        wave = if (previewWaves && animated) 2 else 0
         saved = true
         delay(FloatingSave.FEEDBACK_MS - if (animated) FloatingSave.IMPLODE_MS else 0L)
         saved = false
+        wave = 0
     }
 
     Surface(color = MaterialTheme.colorScheme.background) {
@@ -66,6 +81,16 @@ internal fun BlackHolePreview(options: CaptureOptions, latestClip: Uri?) {
                         update = { it.updatePalette(options.iconPalette) },
                         modifier = Modifier.size(options.iconSizeDp.dp)
                     )
+                    if (options.gravityRipple && wave != 0) {
+                        key(demonstration, wave) {
+                            AndroidView(
+                                factory = {
+                                    GravityRipple(it, null, null, waveFrame, options.iconPalette, golden = wave == 2) {}
+                                },
+                                modifier = Modifier.matchParentSize()
+                            )
+                        }
+                    }
                     PreviewSaved(saved)
                     Text("Toque para testar", Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
                         style = MaterialTheme.typography.labelSmall)
@@ -78,10 +103,10 @@ internal fun BlackHolePreview(options: CaptureOptions, latestClip: Uri?) {
 @Composable
 private fun PreviewSaved(saved: Boolean) {
     AnimatedVisibility(saved, enter = fadeIn() + scaleIn(initialScale = 0.65f), exit = fadeOut()) {
-        Surface(color = Color(0xFF36220D), contentColor = Color(0xFFFFF6A6), shape = CircleShape) {
-            Text("CLIPE SALVO!", Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
-        }
+        Text("CLIPE SALVO!", color = Color(0xFFFFF6A6), fontWeight = FontWeight.Black,
+            style = MaterialTheme.typography.titleMedium.copy(
+                shadow = Shadow(Color(0xFF784500), offset = Offset(0f, 2f), blurRadius = 6f)
+            ))
     }
 }
 

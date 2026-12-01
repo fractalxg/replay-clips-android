@@ -21,10 +21,11 @@ import kotlin.math.sin
 
 internal class GravityRipple(
     context: Context,
-    private val originX: Float,
-    private val originY: Float,
+    private val originX: Float?,
+    private val originY: Float?,
     private val frame: Bitmap?,
     private val palette: Palette,
+    private val golden: Boolean = false,
     private val onFinished: (GravityRipple) -> Unit
 ) : View(context) {
     private val imagePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -53,19 +54,24 @@ internal class GravityRipple(
         }
 
         getLocationOnScreen(location)
-        val cx = (originX - location[0]).coerceIn(0f, width.toFloat())
-        val cy = (originY - location[1]).coerceIn(0f, height.toFloat())
+        val cx = originX?.let { (it - location[0]).coerceIn(0f, width.toFloat()) } ?: width / 2f
+        val cy = originY?.let { (it - location[1]).coerceIn(0f, height.toFloat()) } ?: height / 2f
         val reach = hypot(maxOf(cx, width - cx), maxOf(cy, height - cy))
         val density = resources.displayMetrics.density
         val front = reach * (0.035f + 0.965f * (1f - (1f - progress) * (1f - progress)))
         val fade = (1f - progress) * (1f - progress)
         frame?.let { drawRefraction(canvas, it, cx, cy, front, fade, progress, density) }
 
-        edgePaint.color = palette.highlight.toInt()
+        edgePaint.color = if (golden) 0xFFFFC72C.toInt() else palette.base.toInt()
+        edgePaint.strokeWidth = 11f * density
+        edgePaint.alpha = (112 * fade).toInt()
+        canvas.drawCircle(cx, cy, front, edgePaint)
+
+        edgePaint.color = if (golden) 0xFFFFF4A4.toInt() else palette.highlight.toInt()
         edgePaint.strokeWidth = 2.2f * density
         edgePaint.alpha = (152 * fade).toInt()
         canvas.drawCircle(cx, cy, front, edgePaint)
-        edgePaint.color = palette.accent.toInt()
+        edgePaint.color = if (golden) 0xFFFF9E19.toInt() else palette.accent.toInt()
         edgePaint.strokeWidth = 4f * density
         edgePaint.alpha = (92 * fade).toInt()
         canvas.drawCircle(cx, cy, front * 0.89f, edgePaint)

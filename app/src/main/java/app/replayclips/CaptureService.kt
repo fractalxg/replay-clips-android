@@ -226,7 +226,7 @@ class CaptureService : Service() {
         if (snapshot.isEmpty()) return waitForVideo()
         saving = true
         val options = CaptureOptions.read(this)
-        runCatching { feedbackOverlay?.startSaving() }
+        runCatching { feedbackOverlay?.startSaving(showGoldenWave = fromOverlay && options.gravityRipple) }
         val rippleOrigin = if (fromOverlay && options.gravityRipple) feedbackOverlay?.gravityOrigin() else null
         update("Salvando clipe…")
         val includeFrames = feedbackOverlay != null && options.orbitFrames &&
@@ -237,7 +237,7 @@ class CaptureService : Service() {
                     .onFailure { Log.w(TAG, "Quadro de refração indisponível", it) }.getOrNull()
                 main.post {
                     if (recording && overlay === feedbackOverlay && CaptureOptions.read(this).gravityRipple) {
-                        runCatching { feedbackOverlay?.showGravityRipple(rippleOrigin, options.iconPalette, frame) }
+                        runCatching { feedbackOverlay?.showGravityRipple(rippleOrigin, frame) }
                             .onFailure { Log.w(TAG, "Ondulação indisponível", it) }
                     }
                 }

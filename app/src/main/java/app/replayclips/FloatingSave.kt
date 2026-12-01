@@ -53,10 +53,13 @@ internal class FloatingSave(
         setOnClickListener { save() }
     }
     private var feedback: TextView? = null
+    private var currentPalette = palette
+    private var goldOnSave = false
     private var ripple: GravityRipple? = null
     private val reveal = Runnable { showSavedLabel() }
 
     fun updateAppearance(palette: Palette, sizeDp: Int) {
+        currentPalette = palette
         button.updatePalette(palette)
         val pixels = dp(sizeDp)
         if (button.isAttachedToWindow && layout.width != pixels) {
@@ -70,7 +73,8 @@ internal class FloatingSave(
         }
     }
 
-    fun startSaving() {
+    fun startSaving(showGoldenWave: Boolean = false) {
+        goldOnSave = showGoldenWave
         button.removeCallbacks(reveal)
         clearFeedback()
         button.startSaving()
@@ -83,10 +87,10 @@ internal class FloatingSave(
         return PointF(pair[0] + button.width / 2f, pair[1] + button.height / 2f)
     }
 
-    fun showGravityRipple(origin: PointF, palette: Palette, frame: Bitmap?) {
+    fun showGravityRipple(origin: PointF, frame: Bitmap?, golden: Boolean = false) {
         if (!button.isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled()) return
         clearGravityRipple()
-        val view = GravityRipple(context, origin.x, origin.y, frame, palette) { finished ->
+        val view = GravityRipple(context, origin.x, origin.y, frame, currentPalette, golden) { finished ->
             if (ripple === finished) clearGravityRipple()
         }
         windows.addView(view, GravityRipple.window())
@@ -143,6 +147,9 @@ internal class FloatingSave(
     private fun showSavedLabel() {
         if (!button.isAttachedToWindow) return
         clearFeedback()
+        if (goldOnSave) {
+            gravityOrigin()?.let { origin -> runCatching { showGravityRipple(origin, null, golden = true) } }
+        }
         val width = dp(144)
         val height = dp(44)
         val labels = WindowManager.LayoutParams(width, height, layout.type,
@@ -157,6 +164,7 @@ internal class FloatingSave(
         }
         val label = TextView(context).apply {
             text = "CLIPE SALVO!"
+            background = null
             gravity = Gravity.CENTER
             textSize = 18f
             setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD_ITALIC))
@@ -253,7 +261,11 @@ internal class FloatingSave(
             val animated = ValueAnimator.areAnimatorsEnabled()
             val now = SystemClock.uptimeMillis()
             val savingAge = savingSince?.let { now - it }
-            val successAge = savedAt?.let { now - it }?.takeIf { it < FEEDBACK_MS + orbitIntro }
+            val sinceSave = savedAt?.let { now - it }
+            val successAge = sinceSave?.takeIf { it < FEEDBACK_MS + orbitIntro }
+            val returnProgress = sinceSave?.takeIf { animated && it >= FEEDBACK_MS + orbitIntro }
+                ?.let { ((it - FEEDBACK_MS - orbitIntro).toFloat() / RETURN_MS).coerceIn(0f, 1f) }
+                ?: 1f
             if (successAge == null && frames.isNotEmpty()) frames = emptyList()
             val collapse = successAge?.let {
                 ((it - orbitIntro).coerceAtLeast(0L).toFloat() / IMPLODE_MS).coerceAtMost(1f)
@@ -277,8 +289,16 @@ internal class FloatingSave(
                 savingAge != null && savingAge < 100 -> 1f + 0.23f * savingAge / 100f
                 savingAge != null && savingAge < 240 -> 1.23f - 0.13f * (savingAge - 100) / 140f
                 savingAge != null -> 1.10f
-                else -> 1f
+                else -> 1f - (1f - returnProgress) * (1f - returnProgress) * (1f - returnProgress)
             }
+            if (scale <= 0f) return
+            val openingTilt = savingAge?.let { (it.toFloat() / 165f).coerceIn(0f, 1f) }
+            val tilt = when {
+                !animated -> 27f
+                successAge != null -> -27f
+                openingTilt != null -> 27f - 54f * openingTilt * openingTilt * (3f - 2f * openingTilt)
+                else -> -27f + 54f * returnProgress
+            } + 5f * sin(angle * PI.toFloat() / 180f)
 
             canvas.save()
             canvas.translate(width / 2f, height / 2f)
@@ -290,7 +310,7 @@ internal class FloatingSave(
             paint.shader = null
 
             canvas.save()
-            canvas.rotate(27f + 5f * sin(angle * PI.toFloat() / 180f))
+            canvas.rotate(tilt)
             orbit.set(-22f, -9f, 22f, 9f)
             val orbitAngle = if (animated) angle else 80f
             paint.style = Paint.Style.STROKE
@@ -319,7 +339,7 @@ internal class FloatingSave(
             canvas.drawArc(orbit, orbitAngle - 100f, 145f, false, paint)
             if (frames.isNotEmpty()) {
                 canvas.save()
-                canvas.rotate(27f + 5f * sin(angle * PI.toFloat() / 180f))
+                canvas.rotate(tilt)
                 drawFrames(canvas, orbitAngle, collapse ?: 0f)
                 canvas.restore()
             }
@@ -351,5 +371,6 @@ internal class FloatingSave(
         private const val FRAME_ORBIT_MS = 520L
         const val IMPLODE_MS = 180L
         const val FEEDBACK_MS = 1690L
+        private const val RETURN_MS = 330L
     }
 }
