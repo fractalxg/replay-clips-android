@@ -119,7 +119,9 @@ class CaptureService : Service() {
                     sessionMessage += " • sem permissão de áudio"
                 }
             }
-            if (options.overlay && Settings.canDrawOverlays(this)) {
+            if (Build.VERSION.SDK_INT >= 34 && options.overlay &&
+                intent.getBooleanExtra(SESSION_OVERLAY, false) && Settings.canDrawOverlays(this)
+            ) {
                 runCatching {
                     val view = FloatingSave(this) { if (recording && !saving) save() }
                     overlay = view
@@ -336,6 +338,7 @@ class CaptureService : Service() {
         const val SAVE = "app.replayclips.SAVE"
         const val STOP = "app.replayclips.STOP"
         const val CONSENT = "consent"
+        const val SESSION_OVERLAY = "sessionOverlay"
         private const val TAG = "ReplayClips"
         private const val CHANNEL = "capture"
         private const val NOTIFICATION_ID = 1

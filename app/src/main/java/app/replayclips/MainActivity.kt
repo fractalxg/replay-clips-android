@@ -35,12 +35,14 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
+    private var overlayForSession = false
     private val capture = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val consent = result.data
         if (result.resultCode == Activity.RESULT_OK && consent != null) {
             startForegroundService(Intent(this, CaptureService::class.java).apply {
                 action = CaptureService.START
                 putExtra(CaptureService.CONSENT, consent)
+                putExtra(CaptureService.SESSION_OVERLAY, overlayForSession)
             })
         }
     }
@@ -73,6 +75,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        overlayForSession = savedInstanceState?.getBoolean("overlayForSession") ?: false
         pendingDelete = savedInstanceState?.getString("pendingDelete")?.let(Uri::parse)
         pendingReplacement = savedInstanceState?.getBoolean("pendingReplacement") ?: false
         enableEdgeToEdge()
@@ -87,6 +90,7 @@ class MainActivity : ComponentActivity() {
             var deleting by remember { mutableStateOf<Clip?>(null) }
             var exporting by remember { mutableStateOf(false) }
             var showConfig by remember { mutableStateOf(false) }
+            var explainAppCapture by remember { mutableStateOf(false) }
             val scope = rememberCoroutineScope()
             val overlayAllowed = remember(refresh) { Settings.canDrawOverlays(this) }
             MaterialTheme(colorScheme = darkColorScheme(
@@ -114,8 +118,13 @@ class MainActivity : ComponentActivity() {
                                             Text("Parar captura")
                                         }
                                     } else {
-                                        Button(onClick = { begin(options) }, enabled = !status.saving) {
+                                        Button(onClick = { begin(options, withOverlay = false) }, enabled = !status.saving) {
                                             Text("Iniciar captura")
+                                        }
+                                        if (Build.VERSION.SDK_INT >= 34 && options.overlay && overlayAllowed) {
+                                            OutlinedButton(onClick = { explainAppCapture = true }, enabled = !status.saving) {
+                                                Text("Iniciar com botão flutuante")
+                                            }
                                         }
                                         OutlinedButton(onClick = { showConfig = !showConfig }, enabled = !status.saving) {
                                             Text(if (showConfig) "Fechar configurações" else "Configurações")
@@ -158,6 +167,24 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                if (explainAppCapture) {
+                    AlertDialog(
+                        onDismissRequest = { explainAppCapture = false },
+                        title = { Text("Capturar apenas o jogo") },
+                        text = {
+                            Text("No seletor do Android, escolha Um app e selecione Fortnite. Para capturar a tela inteira, use Iniciar captura e salve pela notificação.")
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                explainAppCapture = false
+                                begin(options, withOverlay = true)
+                            }) { Text("Abrir seletor") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { explainAppCapture = false }) { Text("Cancelar") }
+                        }
+                    )
+                }
                 deleting?.let { clip ->
                     AlertDialog(
                         onDismissRequest = { deleting = null },
@@ -199,11 +226,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putBoolean("overlayForSession", overlayForSession)
         outState.putString("pendingDelete", pendingDelete?.toString())
         outState.putBoolean("pendingReplacement", pendingReplacement)
     }
 
-    private fun begin(options: CaptureOptions) {
+    private fun begin(options: CaptureOptions, withOverlay: Boolean) {
+        overlayForSession = withOverlay
         val needed = buildList {
             if (options.audio) add(Manifest.permission.RECORD_AUDIO)
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
@@ -316,15 +345,20 @@ private fun CaptureSettings(options: CaptureOptions, overlayAllowed: Boolean, ch
                 Text("Áudio interno do jogo", Modifier.padding(top = 12.dp))
                 Switch(options.audio, { change(options.copy(audio = it)) })
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Botão flutuante", Modifier.padding(top = 12.dp))
-                Switch(options.overlay, {
-                    change(options.copy(overlay = it))
-                    if (it && !overlayAllowed) authorize()
-                })
-            }
-            if (options.overlay && !overlayAllowed) {
-                TextButton(onClick = authorize) { Text("Permitir botão sobre outros apps") }
+            if (Build.VERSION.SDK_INT >= 34) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Botão flutuante", Modifier.padding(top = 12.dp))
+                    Switch(options.overlay, {
+                        change(options.copy(overlay = it))
+                        if (it && !overlayAllowed) authorize()
+                    })
+                }
+                Text("Use o botão flutuante ao compartilhar apenas o jogo.")
+                if (options.overlay && !overlayAllowed) {
+                    TextButton(onClick = authorize) { Text("Permitir botão sobre outros apps") }
+                }
+            } else {
+                Text("Salve clipes pela notificação de captura.")
             }
         }
     }
