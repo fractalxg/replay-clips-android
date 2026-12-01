@@ -59,6 +59,7 @@ internal class FloatingSave(
     private var ripple: GravityRipple? = null
     private val reveal = Runnable { showSavedLabel() }
     private var moving = initialMovement
+    private var windowAdded = false
     private var touching = false
     private var saving = false
     private var resumeAt = 0L
@@ -69,10 +70,18 @@ internal class FloatingSave(
     private val motion = object : Runnable {
         override fun run() {
             if (!moving || !button.isAttachedToWindow) return
-            if (!touching && !saving && SystemClock.uptimeMillis() >= resumeAt && ValueAnimator.areAnimatorsEnabled()) {
+            if (!touching && !saving && SystemClock.uptimeMillis() >= resumeAt) {
                 moveButton()
             }
             if (moving) button.postDelayed(this, 40L)
+        }
+    }
+
+    private val attachListener = object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(view: View) = updateMotion(moving)
+
+        override fun onViewDetachedFromWindow(view: View) {
+            view.removeCallbacks(motion)
         }
     }
 
@@ -199,8 +208,14 @@ internal class FloatingSave(
             }
             true
         }
-        windows.addView(button, layout)
-        updateMotion(moving)
+        button.addOnAttachStateChangeListener(attachListener)
+        try {
+            windows.addView(button, layout)
+            windowAdded = true
+        } catch (failure: Exception) {
+            button.removeOnAttachStateChangeListener(attachListener)
+            throw failure
+        }
     }
 
     private fun showSavedLabel() {
@@ -265,7 +280,11 @@ internal class FloatingSave(
         clearGravityRipple()
         button.removeCallbacks(reveal)
         clearFeedback()
-        if (button.isAttachedToWindow) windows.removeViewImmediate(button)
+        button.removeOnAttachStateChangeListener(attachListener)
+        if (windowAdded) {
+            windowAdded = false
+            windows.removeViewImmediate(button)
+        }
     }
 
     internal class BlackHole(context: Context, initialPalette: Palette) : View(context) {

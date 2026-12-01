@@ -28,8 +28,8 @@ Baixe **ReplayClips.apk** em [Releases](https://github.com/fractalxg/replay-clip
 Para publicar uma nova versão a partir do commit atual, escolha uma tag inédita:
 
 ```sh
-git tag -a v0.2.26 -m "Replay Clips v0.2.26"
-git push origin v0.2.26
+git tag -a v0.2.27 -m "Replay Clips v0.2.27"
+git push origin v0.2.27
 ```
 
 O workflow executa os testes unitários e o lint, compila e verifica a assinatura do APK antes de publicar o asset. A assinatura de depuração pode mudar entre releases. Se o Android exigir uma reinstalação, os vídeos publicados na galeria podem ser encontrados no app com **Localizar clipes de uma instalação anterior**.
