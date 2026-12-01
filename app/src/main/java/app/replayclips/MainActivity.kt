@@ -49,17 +49,21 @@ class MainActivity : ComponentActivity() {
     }
     private val galleryAccess = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh++ }
     private val deleteConsent = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+        val replacement = pendingReplacement
         if (it.resultCode == Activity.RESULT_OK) {
             val retry = pendingDelete
-            if (retry != null) {
-                val removed = runCatching { contentResolver.delete(retry, null, null) > 0 }.getOrDefault(false)
-                if (!removed) message("Não foi possível excluir o clipe.")
-            }
+            val removed = retry == null ||
+                runCatching { contentResolver.delete(retry, null, null) > 0 }.getOrDefault(false)
+            showDeleteResult(removed, replacement)
             refresh++
+        } else if (replacement) {
+            showDeleteResult(false, true)
         }
         pendingDelete = null
+        pendingReplacement = false
     }
     private var pendingDelete: Uri? = null
+    private var pendingReplacement = false
     private var refresh by mutableIntStateOf(0)
 
     override fun onResume() {
@@ -165,14 +169,18 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 editing?.let { clip ->
-                    ClipEditor(clip, exporting, close = { editing = null }) { kept ->
+                    ClipEditor(clip, exporting, close = { editing = null }) { kept, replaceOriginal ->
                         exporting = true
                         scope.launch {
                             try {
                                 exportEdit(applicationContext, clip, kept)
                                 refresh++
                                 editing = null
-                                message("Cópia editada salva na galeria.")
+                                if (replaceOriginal) {
+                                    deleteClip(clip.uri, replacement = true)
+                                } else {
+                                    message("Cópia editada salva na galeria.")
+                                }
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (failure: Exception) {
@@ -244,9 +252,9 @@ class MainActivity : ComponentActivity() {
         }.getOrElse { emptyList() }
     }
 
-    private fun deleteClip(uri: Uri) {
+    private fun deleteClip(uri: Uri, replacement: Boolean = false) {
         try {
-            if (contentResolver.delete(uri, null, null) == 0) message("O clipe não está mais disponível.")
+            showDeleteResult(contentResolver.delete(uri, null, null) > 0, replacement)
             refresh++
         } catch (failure: SecurityException) {
             runCatching {
@@ -256,13 +264,22 @@ class MainActivity : ComponentActivity() {
                     pendingDelete = uri
                     (failure as RecoverableSecurityException).userAction.actionIntent
                 }
-                deleteConsent.launch(IntentSenderRequest.Builder(request.intentSender).build())
+                pendingReplacement = replacement
             }.onFailure {
                 pendingDelete = null
-                message("Não foi possível excluir o clipe.")
+                pendingReplacement = false
+                showDeleteResult(false, replacement)
             }
         } catch (failure: Exception) {
-            message("Não foi possível excluir o clipe.")
+            showDeleteResult(false, replacement)
+        }
+    }
+
+    private fun showDeleteResult(removed: Boolean, replacement: Boolean) {
+        when {
+            replacement && removed -> message("Clipe original substituído.")
+            replacement -> message("Edição salva como cópia. O original não foi removido.")
+            !removed -> message("Não foi possível excluir o clipe.")
         }
     }
 

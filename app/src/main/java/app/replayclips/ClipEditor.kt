@@ -37,15 +37,15 @@ internal fun clipTime(ms: Long): String =
 
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ClipEditor(clip: Clip, exporting: Boolean, close: () -> Unit, export: (List<Cut>) -> Unit) {
+internal fun ClipEditor(clip: Clip, exporting: Boolean, close: () -> Unit, export: (List<Cut>, Boolean) -> Unit) {
     val total = clip.duration
     var selected by remember(clip.uri) {
         mutableStateOf(0f..minOf(3000f, total.toFloat()))
     }
     var cuts by remember(clip.uri) { mutableStateOf(emptyList<Cut>()) }
     var player by remember(clip.uri) { mutableStateOf<VideoView?>(null) }
-    val kept = remaining(total, cuts)
-    Dialog(onDismissRequest = { if (!exporting) close() }) {
+    val kept = selectedPortions(total, cuts)
+    var confirmReplace by remember(clip.uri) { mutableStateOf(false) } = { if (!exporting) close() }) {
         Surface(shape = MaterialTheme.shapes.large) {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -65,7 +65,7 @@ internal fun ClipEditor(clip: Clip, exporting: Boolean, close: () -> Unit, expor
                     onRelease = { it.stopPlayback() },
                     update = {}
                 )
-                Text("Trecho para remover • ${clipTime(selected.start.roundToLong())}–${clipTime(selected.endInclusive.roundToLong())}")
+                Text("Trecho para manter • ${clipTime(selected.start.roundToLong())}–${clipTime(selected.endInclusive.roundToLong())}")
                 RangeSlider(
                     value = selected, onValueChange = { selected = it },
                     valueRange = 0f..total.toFloat(), enabled = !exporting,
@@ -86,9 +86,9 @@ internal fun ClipEditor(clip: Clip, exporting: Boolean, close: () -> Unit, expor
                                 .distinct().sortedBy { it.start }
                         },
                         enabled = !exporting && selected.endInclusive - selected.start >= 100
-                    ) { Text("Marcar corte") }
+                    ) { Text("Manter trecho") }
                 }
-                for (cut in cuts) {
+                if (cuts.isNotEmpty()) Text("Trechos selecionados", style = MaterialTheme.typography.titleSmall)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("${clipTime(cut.start)}–${clipTime(cut.end)}", Modifier.padding(top = 12.dp))
                         TextButton(onClick = { cuts = cuts - cut }, enabled = !exporting) { Text("Desfazer") }
@@ -97,19 +97,35 @@ internal fun ClipEditor(clip: Clip, exporting: Boolean, close: () -> Unit, expor
                 if (exporting) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text("Exportando MP4…")
-                } else if (cuts.isNotEmpty()) {
-                    Text(if (kept.isEmpty()) "Mantenha pelo menos uma parte do clipe."
-                        else "Duração após os cortes • ${clipTime(kept.sumOf { it.end - it.start })}")
+                } else if (kept.isNotEmpty()) {
+                    Text("Duração final • ${clipTime(kept.sumOf { it.end - it.start })}")
+                } else {
+                    Text("Marque ao menos um trecho para manter.")
                 }
-                Row {
-                    TextButton(onClick = close, enabled = !exporting) { Text("Fechar") }
-                    Button(
-                        onClick = { player?.pause(); export(kept) },
-                        enabled = !exporting && cuts.isNotEmpty() && kept.isNotEmpty()
-                    ) { Text("Salvar cópia") }
-                }
+                Button(
+                    onClick = { player?.pause(); export(kept, false) },
+                    enabled = !exporting && kept.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Salvar como cópia") }
+                OutlinedButton(
+                    onClick = { player?.pause(); confirmReplace = true },
+                    enabled = !exporting && kept.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Substituir original") }
+                TextButton(onClick = close, enabled = !exporting) { Text("Fechar") }
             }
         }
+    }
+    if (confirmReplace) {
+        AlertDialog(
+            onDismissRequest = { confirmReplace = false },
+            title = { Text("Substituir clipe original?") },
+            text = { Text("O vídeo original será removido da galeria depois que a edição for salva.") },
+            confirmButton = {
+                TextButton(onClick = { confirmReplace = false; export(kept, true) }) { Text("Substituir") }
+            },
+            dismissButton = { TextButton(onClick = { confirmReplace = false }) { Text("Cancelar") } }
+        )
     }
 }
 
