@@ -103,22 +103,15 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = options.appPalette.light
                 }
             }
-            MaterialTheme(colorScheme = options.appPalette.appColors()) {
-                Scaffold(
-                    topBar = {
-                        Surface(Modifier.statusBarsPadding()) {
-                            TabRow(selectedTabIndex = if (settingsTab) 1 else 0) {
-                                Tab(selected = !settingsTab, onClick = { settingsTab = false }, text = { Text("Clipes") })
-                                Tab(selected = settingsTab, onClick = { settingsTab = true }, text = { Text("Opções") })
-                            }
-                        }
-                    }
-                ) { padding ->
+            val palette = options.appPalette
+            MaterialTheme(colorScheme = remember(palette) { palette.scheme() }) {
+                Scaffold(containerColor = palette.page, contentWindowInsets = WindowInsets.safeDrawing) { padding ->
                     LazyColumn(
                         modifier = Modifier.fillMaxSize().padding(padding),
-                        contentPadding = PaddingValues(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        item { PanelHeader(settingsTab) { settingsTab = !settingsTab } }
                         if (settingsTab) {
                             item {
                                 Text("Aparência", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
@@ -129,42 +122,24 @@ class MainActivity : ComponentActivity() {
                            }
                             item { CaptureSettings(options, overlayAllowed, saveOptions, ::openOverlaySettings) }
                         } else {
+                            item { CaptureHero(options, status) }
                             item {
-                                Text("Replay Clips", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
-                                Text("${options.seconds} s • ${options.quality.label}")
-                            }
-                            item {
-                                Card {
-                                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text(status.message, style = MaterialTheme.typography.titleMedium)
-                                        if (status.active) {
-                                            Button(onClick = { command(CaptureService.SAVE) }, enabled = !status.saving) {
-                                                Text("Salvar clipe")
-                                            }
-                                            OutlinedButton(onClick = { command(CaptureService.STOP) }) {
-                                                Text("Parar captura")
-                                            }
-                                        } else {
-                                            Button(onClick = { begin(options, withOverlay = false) }, enabled = !status.saving) {
-                                                Text("Iniciar captura")
-                                            }
-                                            if (Build.VERSION.SDK_INT >= 34 && options.overlay && overlayAllowed) {
-                                                OutlinedButton(onClick = { explainAppCapture = true }, enabled = !status.saving) {
-                                                    Text("Iniciar com botão flutuante")
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                                CaptureActions(
+                                    status, Build.VERSION.SDK_INT >= 34 && options.overlay && overlayAllowed,
+                                    start = { begin(options, withOverlay = false) },
+                                    startWithOverlay = { explainAppCapture = true },
+                                    save = { command(CaptureService.SAVE) },
+                                    stop = { command(CaptureService.STOP) }
+                                )
                             }
                             item { Text("Clipes salvos", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.tertiary) }
                             if (clips.isEmpty()) item { Text("Os clipes aparecem aqui e na galeria.") }
                             items(clips, key = { it.uri.toString() }) { clip ->
-                                OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-                                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                Surface(modifier = Modifier.fillMaxWidth(), shape = panelCardShape) {
+                                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(clip.name, style = MaterialTheme.typography.titleSmall)
                                         val size = String.format(Locale.forLanguageTag("pt-BR"), "%.2f MB", clip.bytes / 1_000_000.0)
-                                        Text("$size • ${clipTime(clip.duration)} • ${DateFormat.format("dd/MM/yy HH:mm", clip.dateMillis)}")
+                                        Text("$size • ${clipTime(clip.duration)} • ${DateFormat.format("dd/MM/yy HH:mm", clip.dateMillis)}", color = palette.muted)
                                         Row {
                                             TextButton(onClick = { play(clip.uri) }) { Text("Reproduzir") }
                                             TextButton(onClick = { editing = clip }, enabled = clip.duration > 0) { Text("Editar") }
@@ -348,8 +323,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun CaptureSettings(options: CaptureOptions, overlayAllowed: Boolean, change: (CaptureOptions) -> Unit, authorize: () -> Unit) {
-    Card {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Surface(shape = panelCardShape) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Duração • ${options.seconds} s", style = MaterialTheme.typography.titleMedium)
             Slider(value = options.seconds.toFloat(), valueRange = 5f..180f,
                 onValueChange = { change(options.copy(seconds = it.roundToInt())) })

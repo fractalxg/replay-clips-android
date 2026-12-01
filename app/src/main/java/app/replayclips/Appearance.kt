@@ -1,52 +1,61 @@
 package app.replayclips
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.dp
 
-enum class Palette(val label: String, val base: Long, val accent: Long, val highlight: Long, val light: Boolean = false) {
+internal enum class AppPalette(
+    val label: String, val page: Color, val card: Color, val ink: Color, val muted: Color,
+    val primary: Color, val onPrimary: Color, val tint: Color, val accent: Color, val onAccent: Color
+) {
+    LAVANDA("Lavanda", Color(0xFFF9F2FB), Color(0xFFFFFBFF), Color(0xFF2C1835), Color(0xFF67556F),
+        Color(0xFF62338B), Color.White, Color(0xFFEDDAFA), Color(0xFFC79AFF), Color(0xFF30114F)),
+    CORAL("Coral", Color(0xFFFFF3ED), Color(0xFFFFFBF8), Color(0xFF341D24), Color(0xFF71585D),
+        Color(0xFF8E3646), Color.White, Color(0xFFFFDBD4), Color(0xFFFFAB9E), Color(0xFF501B2A)),
+    OCEANO("Oceano", Color(0xFFF0F6FB), Color(0xFFFAFCFF), Color(0xFF152C3C), Color(0xFF4A6170),
+        Color(0xFF205A80), Color.White, Color(0xFFD5EAF9), Color(0xFF92CAEE), Color(0xFF102F48)),
+    PISTACHE("Pistache", Color(0xFFF3F7EB), Color(0xFFFCFDF6), Color(0xFF233019), Color(0xFF56634B),
+        Color(0xFF3B6132), Color.White, Color(0xFFE1EACF), Color(0xFFB3DA86), Color(0xFF243B10)),
+    AMEIXA("Ameixa escura", Color(0xFF19141F), Color(0xFF251D2E), Color(0xFFF6EBFC), Color(0xFFCAB7D4),
+        Color(0xFFD6B1FF), Color(0xFF352044), Color(0xFF3F314B), Color(0xFF55356B), Color(0xFFF5E7FF));
+
+    val light get() = this != AMEIXA
+
+    fun scheme() = (if (light) lightColorScheme() else darkColorScheme()).copy(
+        background = page, onBackground = ink, surface = card, onSurface = ink,
+        primary = primary, onPrimary = onPrimary, primaryContainer = accent, onPrimaryContainer = onAccent,
+        secondary = primary, onSecondary = onPrimary, secondaryContainer = tint, onSecondaryContainer = ink,
+        tertiary = primary, onTertiary = onPrimary, surfaceVariant = tint, onSurfaceVariant = muted,
+        outline = muted, outlineVariant = muted.copy(alpha = 0.42f), surfaceContainer = card,
+        surfaceContainerHigh = card, surfaceContainerHighest = tint, surfaceTint = primary
+    )
+
+    companion object {
+        fun fromPreference(value: String?): AppPalette = entries.firstOrNull { it.name == value } ?: when (value) {
+            "SOLAR" -> CORAL
+            "ELECTRIC" -> OCEANO
+            "AURORA" -> PISTACHE
+            else -> LAVANDA
+        }
+    }
+}
+
+internal enum class Palette(val label: String, val base: Long, val accent: Long, val highlight: Long) {
     NEBULA("Nebulosa", 0xFF9E59FF, 0xFFFF76CD, 0xFF60F3F5),
     SOLAR("Solar", 0xFFFA7545, 0xFFFFB651, 0xFFFFEF81),
     AURORA("Aurora", 0xFF29D993, 0xFF73F1B2, 0xFF77DCFF),
     ELECTRIC("Elétrica", 0xFF527EFF, 0xFF62D6FF, 0xFFE898FF),
-    DAWN("Alvorada clara", 0xFF694BD0, 0xFFDE63A0, 0xFF27BFCF, light = true)
+    DAWN("Alvorada clara", 0xFF694BD0, 0xFFDE63A0, 0xFF27BFCF)
 }
 
-internal fun Palette.appColors() = if (light) lightColorScheme(
-    primary = Color(0xFF5632A9),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFE9DEFF),
-    onPrimaryContainer = Color(0xFF271253),
-    secondary = Color(0xFF9D3068),
-    onSecondary = Color.White,
-    tertiary = Color(0xFF00616F),
-    onTertiary = Color.White,
-    background = Color(0xFFFFFBFF),
-    onBackground = Color(0xFF211734),
-    surface = Color(0xFFFAF4FF),
-    surfaceVariant = Color(0xFFEAE1F3),
-    onSurface = Color(0xFF211734),
-    onSurfaceVariant = Color(0xFF514361),
-    outline = Color(0xFF80718F)
-) else darkColorScheme(
-    primary = lerp(Color(base), Color.White, 0.45f),
-    onPrimary = lerp(Color(0xFF10091A), Color(base), 0.17f),
-    primaryContainer = lerp(Color(0xFF10091A), Color(base), 0.39f),
-    onPrimaryContainer = Color(0xFFF9F0FF),
-    secondary = Color(accent),
-    tertiary = Color(highlight),
-    background = lerp(Color(0xFF0B0812), Color(base), 0.055f),
-    surface = lerp(Color(0xFF100D17), Color(base), 0.11f),
-    surfaceVariant = lerp(Color(0xFF12101A), Color(base), 0.24f),
-    onSurface = Color(0xFFF9F0FF),
-    onSurfaceVariant = Color(0xFFE8DAF2),
-    outline = lerp(Color(0xFFA59AB1), Color(accent), 0.25f)
-)
-
-enum class FloatingSize(val label: String, val diameterDp: Int) {
+internal enum class FloatingSize(val label: String, val diameterDp: Int) {
     SMALL("Pequeno", 48),
     MEDIUM("Médio", 60),
     LARGE("Grande", 76),
     EXTRA_LARGE("Extra grande", 92)
 }
+
+internal val panelHeroShape = RoundedCornerShape(topStart = 32.dp, topEnd = 64.dp, bottomEnd = 32.dp, bottomStart = 12.dp)
+internal val panelCardShape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp, bottomEnd = 26.dp, bottomStart = 10.dp)
