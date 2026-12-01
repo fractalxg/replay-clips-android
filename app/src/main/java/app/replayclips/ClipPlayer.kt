@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -32,11 +33,11 @@ import kotlinx.coroutines.launch
 @OptIn(UnstableApi::class)
 @Composable
 internal fun ClipPlayer(clip: Clip, close: () -> Unit, edit: () -> Unit, delete: () -> Unit) {
-    var fullscreen by remember { mutableStateOf(false) }
+    var fullscreen by rememberSaveable(clip.uri) { mutableStateOf(false) }
     val context = LocalContext.current
     val player = remember(clip.uri) { ExoPlayer.Builder(context).build() }
     val scope = rememberCoroutineScope()
-    var position by remember { mutableLongStateOf(0L) }
+    var position by rememberSaveable(clip.uri) { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(clip.duration.coerceAtLeast(0L)) }
     var dragging by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
@@ -53,7 +54,7 @@ internal fun ClipPlayer(clip: Clip, close: () -> Unit, edit: () -> Unit, delete:
             override fun onPlayerError(error: PlaybackException) { message = "Não foi possível reproduzir o clipe." }
         }
         player.addListener(listener)
-        player.setMediaItem(MediaItem.fromUri(clip.uri))
+        player.setMediaItem(MediaItem.fromUri(clip.uri), position)
         player.prepare()
         player.play()
         onDispose {
@@ -113,16 +114,17 @@ internal fun ClipPlayer(clip: Clip, close: () -> Unit, edit: () -> Unit, delete:
                         dragging = false
                     })
                 Text("${clipTime(position)} / ${clipTime(duration)}", style = MaterialTheme.typography.labelMedium)
+                val controlsColor = if (fullscreen) Color.White else Color.Unspecified
                 Row {
                     LibraryAction(if (playing) LibraryGlyph.PAUSE else LibraryGlyph.PLAY,
-                        if (playing) "Pausar" else "Reproduzir", enabled = ready && !saving) {
+                        if (playing) "Pausar" else "Reproduzir", enabled = ready && !saving, color = controlsColor) {
                         if (playing) player.pause() else {
                             if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
                             player.play()
                         }
                     }
                     LibraryAction(if (fullscreen) LibraryGlyph.EXIT_FULLSCREEN else LibraryGlyph.FULLSCREEN,
-                        if (fullscreen) "Sair da tela cheia" else "Tela cheia", enabled = !saving) {
+                        if (fullscreen) "Sair da tela cheia" else "Tela cheia", enabled = !saving, color = controlsColor) {
                         fullscreen = !fullscreen
                     }
                 }

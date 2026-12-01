@@ -130,7 +130,7 @@ class MainActivity : ComponentActivity() {
             var selecting by remember { mutableStateOf(false) }
             var selectedClips by remember { mutableStateOf(emptySet<Uri>()) }
             var deletionBatch by remember { mutableStateOf<List<Uri>?>(null) }
-            var playing by remember { mutableStateOf<Clip?>(null) }
+            var playingUri by rememberSaveable { mutableStateOf<String?>(null) }
             var editing by remember { mutableStateOf<Clip?>(null) }
             var deleting by remember { mutableStateOf<Clip?>(null) }
             var exporting by remember { mutableStateOf(false) }
@@ -212,7 +212,7 @@ class MainActivity : ComponentActivity() {
                             }
                             if (clips.isEmpty()) item { Text("Os clipes aparecem aqui e na galeria.") }
                             items(clips, key = { it.uri.toString() }) { clip ->
-                                ClipCard(clip, compactClips, play = { playing = clip },
+                                ClipCard(clip, compactClips, play = { playingUri = clip.uri.toString() },
                                     edit = { editing = clip }, delete = { deleting = clip },
                                     checked = clip.uri in selectedClips,
                                     onSelect = if (compactClips && selecting) {
@@ -281,12 +281,12 @@ class MainActivity : ComponentActivity() {
                         dismissButton = { TextButton(onClick = { deletionBatch = null }) { Text("Cancelar") } }
                     )
                 }
-                playing?.let { clip ->
-                    ClipPlayer(clip, close = { playing = null }, edit = {
-                        playing = null
+                clips.firstOrNull { it.uri.toString() == playingUri }?.let { clip ->
+                    ClipPlayer(clip, close = { playingUri = null }, edit = {
+                        playingUri = null
                         editing = clip
                     }, delete = {
-                        playing = null
+                        playingUri = null
                         deleting = clip
                     })
                 }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,8 +88,9 @@ internal fun LibraryIcon(glyph: LibraryGlyph, color: Color = LocalContentColor.c
 }
 
 @Composable
-internal fun LibraryAction(glyph: LibraryGlyph, label: String, enabled: Boolean = true, click: () -> Unit) {
-    TextButton(onClick = click, enabled = enabled, contentPadding = PaddingValues(horizontal = 7.dp)) {
+internal fun LibraryAction(glyph: LibraryGlyph, label: String, enabled: Boolean = true, color: Color = Color.Unspecified, click: () -> Unit) {
+    TextButton(onClick = click, enabled = enabled, colors = ButtonDefaults.textButtonColors(contentColor = color),
+        contentPadding = PaddingValues(horizontal = 7.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             LibraryIcon(glyph)
             Text(label, maxLines = 1)
