@@ -7,11 +7,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -23,7 +31,8 @@ import kotlinx.coroutines.launch
 
 @OptIn(UnstableApi::class)
 @Composable
-internal fun ClipPlayer(clip: Clip, close: () -> Unit) {
+internal fun ClipPlayer(clip: Clip, close: () -> Unit, edit: () -> Unit, delete: () -> Unit) {
+    var fullscreen by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val player = remember(clip.uri) { ExoPlayer.Builder(context).build() }
     val scope = rememberCoroutineScope()
@@ -59,15 +68,42 @@ internal fun ClipPlayer(clip: Clip, close: () -> Unit) {
         }
     }
 
-    Dialog(onDismissRequest = { if (!saving) close() }) {
-        Surface(shape = MaterialTheme.shapes.large) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(clip.name, style = MaterialTheme.typography.titleMedium)
-                AndroidView(
-                    factory = { SurfaceView(it).also(player::setVideoSurfaceView) },
-                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                )
+    Dialog(onDismissRequest = {
+        if (!saving) {
+            if (fullscreen) fullscreen = false else close()
+        }
+    }, properties = DialogProperties(usePlatformDefaultWidth = !fullscreen, decorFitsSystemWindows = !fullscreen)) {
+        val view = LocalView.current
+        DisposableEffect(view, fullscreen) {
+            val window = (view.parent as? DialogWindowProvider)?.window
+            val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+            if (fullscreen) {
+                controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller?.hide(WindowInsetsCompat.Type.systemBars())
+            }
+            onDispose { if (fullscreen) controller?.show(WindowInsetsCompat.Type.systemBars()) }
+        }
+        Surface(
+            modifier = if (fullscreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
+            shape = if (fullscreen) androidx.compose.ui.graphics.RectangleShape else MaterialTheme.shapes.large,
+            color = if (fullscreen) Color.Black else MaterialTheme.colorScheme.surface,
+            contentColor = if (fullscreen) Color.White else MaterialTheme.colorScheme.onSurface
+        ) {
+            Column(
+                (if (fullscreen) Modifier.fillMaxSize().displayCutoutPadding() else
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState())).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (!fullscreen) Text(clip.name, style = MaterialTheme.typography.titleMedium)
+                Box(
+                    if (fullscreen) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AndroidView(
+                        factory = { SurfaceView(it).also(player::setVideoSurfaceView) },
+                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                    )
+                }
                 Slider(value = position.coerceIn(0, duration).toFloat(), valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
                     enabled = ready && !saving, onValueChange = {
                         dragging = true
@@ -78,15 +114,24 @@ internal fun ClipPlayer(clip: Clip, close: () -> Unit) {
                     })
                 Text("${clipTime(position)} / ${clipTime(duration)}", style = MaterialTheme.typography.labelMedium)
                 Row {
-                    TextButton(onClick = {
+                    LibraryAction(if (playing) LibraryGlyph.PAUSE else LibraryGlyph.PLAY,
+                        if (playing) "Pausar" else "Reproduzir", enabled = ready && !saving) {
                         if (playing) player.pause() else {
                             if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
                             player.play()
                         }
-                    }, enabled = ready && !saving) { Text(if (playing) "Pausar" else "Reproduzir") }
+                    }
+                    LibraryAction(if (fullscreen) LibraryGlyph.EXIT_FULLSCREEN else LibraryGlyph.FULLSCREEN,
+                        if (fullscreen) "Sair da tela cheia" else "Tela cheia", enabled = !saving) {
+                        fullscreen = !fullscreen
+                    }
+                }
+                if (!fullscreen) Row {
+                    LibraryAction(LibraryGlyph.EDIT, "Editar", enabled = !saving, click = edit)
+                    LibraryAction(LibraryGlyph.DELETE, "Excluir", enabled = !saving, click = delete)
                     TextButton(onClick = close, enabled = !saving) { Text("Fechar") }
                 }
-                FilledTonalButton(onClick = {
+                if (!fullscreen) FilledTonalButton(onClick = {
                     val time = player.currentPosition.coerceIn(0L, (duration - 1).coerceAtLeast(0L))
                     player.pause()
                     saving = true

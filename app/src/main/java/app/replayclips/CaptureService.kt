@@ -138,7 +138,7 @@ class CaptureService : Service() {
                 intent.getBooleanExtra(SESSION_OVERLAY, false) && Settings.canDrawOverlays(this)
             ) {
                 runCatching {
-                    val view = FloatingSave(this, options.iconPalette, options.iconSizeDp) { if (recording && !saving) save() }
+                    val view = FloatingSave(this, options.iconPalette, options.iconSizeDp) { if (recording && !saving) save(fromOverlay = true) }
                     overlay = view
                     view.show()
                 }.onFailure { Log.w(TAG, "Sobreposição indisponível", it) }
@@ -212,7 +212,7 @@ class CaptureService : Service() {
         finish("A captura parou. Confira o espaço disponível no aparelho.")
     }
 
-    private fun save() {
+    private fun save(fromOverlay: Boolean = false) {
         val feedbackOverlay = overlay
         val video = videoFormat ?: return waitForVideo()
         val audio = audioFormat
@@ -226,12 +226,20 @@ class CaptureService : Service() {
             android.animation.ValueAnimator.areAnimatorsEnabled()
         writer.execute {
             val result = runCatching { export(snapshot, video, audio) }
+            val coverUri = if (fromOverlay) result.getOrNull()?.takeIf { uri ->
+                val lastVideoTime = snapshot.last { !it.audio }.time
+                val positionMs = (lastVideoTime - snapshot.first().time).coerceAtLeast(0L) / 1000
+                runCatching { writeClipCover(this, uri, positionMs) }
+                    .onFailure { Log.w(TAG, "Capa automática indisponível", it) }
+                    .isSuccess
+            } else null
             val frames = if (includeFrames) result.getOrNull()?.let { OrbitFrames.read(this, it) }.orEmpty()
                 else emptyList()
             main.post {
                 buffer.releaseSnapshot()
                 saving = false
                 if (result.isSuccess) {
+                    coverUri?.let(::notifyCoverChanged)
                     clipCount.value++
                     runCatching {
                         val feedbackFrames = if (CaptureOptions.read(this).orbitFrames) frames else emptyList()

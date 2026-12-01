@@ -11,6 +11,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +35,8 @@ private val thumbnails = object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
 private val coverUpdates = mutableStateMapOf<Uri, Int>()
 
 @Composable
-internal fun ClipThumbnail(uri: Uri, onClick: () -> Unit, modifier: Modifier = Modifier.fillMaxWidth()) {
+internal fun ClipThumbnail(uri: Uri, onClick: () -> Unit, modifier: Modifier = Modifier.fillMaxWidth(),
+    clickLabel: String = "Reproduzir clipe") {
     val context = LocalContext.current.applicationContext
     val revision = coverUpdates[uri] ?: 0
     val bitmap by produceState<Bitmap?>(null, uri, revision) {
@@ -44,19 +49,28 @@ internal fun ClipThumbnail(uri: Uri, onClick: () -> Unit, modifier: Modifier = M
     }
     val area = modifier.aspectRatio(16f / 9f).clip(MaterialTheme.shapes.medium)
         .background(MaterialTheme.colorScheme.surfaceVariant)
-        .clickable(role = Role.Button, onClickLabel = "Reproduzir clipe", onClick = onClick)
+        .clickable(role = Role.Button, onClickLabel = clickLabel, onClick = onClick)
     val frame = bitmap
-    if (frame != null) {
-        Image(frame.asImageBitmap(), contentDescription = "Capa do clipe",
-            modifier = area, contentScale = ContentScale.Fit)
-    } else {
-        Box(area)
+    Box(area, contentAlignment = Alignment.Center) {
+        if (frame != null) {
+            Image(frame.asImageBitmap(), contentDescription = null,
+                modifier = Modifier.matchParentSize(), contentScale = ContentScale.Fit)
+        }
+        Box(Modifier.size(32.dp).background(Color.Black.copy(alpha = 0.64f), CircleShape),
+            contentAlignment = Alignment.Center) {
+            LibraryIcon(LibraryGlyph.PLAY, Color.White)
+        }
     }
 }
 
 internal suspend fun saveClipCover(context: Context, uri: Uri, positionMs: Long) {
-    withContext(Dispatchers.IO) {
-        val frame = getFrame(context, uri, positionMs, 1280, 720) ?: error("Quadro indisponível")
+    withContext(Dispatchers.IO) { writeClipCover(context, uri, positionMs) }
+    notifyCoverChanged(uri)
+}
+
+internal fun writeClipCover(context: Context, uri: Uri, positionMs: Long) {
+    val frame = getFrame(context, uri, positionMs, 1280, 720) ?: error("Quadro indisponível")
+    try {
         val path = coverFile(context, uri)
         check(path.parentFile?.let { it.isDirectory || it.mkdirs() } == true)
         val cover = AtomicFile(path)
@@ -67,10 +81,13 @@ internal suspend fun saveClipCover(context: Context, uri: Uri, positionMs: Long)
         } catch (failure: Exception) {
             cover.failWrite(stream)
             throw failure
-        } finally {
-            frame.recycle()
         }
+    } finally {
+        frame.recycle()
     }
+}
+
+internal fun notifyCoverChanged(uri: Uri) {
     coverUpdates[uri] = (coverUpdates[uri] ?: 0) + 1
 }
 

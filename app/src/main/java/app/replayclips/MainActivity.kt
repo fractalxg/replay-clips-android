@@ -73,6 +73,27 @@ class MainActivity : ComponentActivity() {
             renameClip(pending.first, pending.second, requestPermission = false)
         }
     }
+    private val batchConsent = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        val targets = pendingBatch
+        pendingBatch = emptyList()
+        if (result.resultCode == Activity.RESULT_OK) {
+            if (Build.VERSION.SDK_INT >= 30) {
+                targets.forEach { deleteClipCover(this, it) }
+            } else {
+                for (uri in targets) {
+                    if (runCatching { contentResolver.delete(uri, null, null) > 0 }.getOrDefault(false)) {
+                        deleteClipCover(this, uri)
+                    }
+                }
+            }
+            continueBatchDelete()
+        } else {
+            batchQueue.clear()
+        }
+        refresh++
+    }
+    private val batchQueue = ArrayDeque<Uri>()
+    private var pendingBatch = emptyList<Uri>()
     private var pendingRename: Pair<Uri, String>? = null
     private var pendingCoverDelete: Uri? = null
     private var pendingDelete: Uri? = null
@@ -91,6 +112,8 @@ class MainActivity : ComponentActivity() {
         pendingDelete = savedInstanceState?.getString("pendingDelete")?.let(Uri::parse)
         pendingReplacement = savedInstanceState?.getBoolean("pendingReplacement") ?: false
         pendingCoverDelete = savedInstanceState?.getString("pendingCoverDelete")?.let(Uri::parse)
+        savedInstanceState?.getStringArrayList("batchQueue")?.mapTo(batchQueue, Uri::parse)
+        pendingBatch = savedInstanceState?.getStringArrayList("pendingBatch")?.map(Uri::parse).orEmpty()
         val renameUri = savedInstanceState?.getString("renameUri")?.let(Uri::parse)
         val renameName = savedInstanceState?.getString("renameName")
         pendingRename = if (renameUri != null && renameName != null) renameUri to renameName else null
@@ -104,6 +127,9 @@ class MainActivity : ComponentActivity() {
             var options by remember { mutableStateOf(CaptureOptions.read(this)) }
             val displayPreferences = remember { getSharedPreferences("clipLibrary", MODE_PRIVATE) }
             var compactClips by remember { mutableStateOf(displayPreferences.getBoolean("compact", false)) }
+            var selecting by remember { mutableStateOf(false) }
+            var selectedClips by remember { mutableStateOf(emptySet<Uri>()) }
+            var deletionBatch by remember { mutableStateOf<List<Uri>?>(null) }
             var playing by remember { mutableStateOf<Clip?>(null) }
             var editing by remember { mutableStateOf<Clip?>(null) }
             var deleting by remember { mutableStateOf<Clip?>(null) }
@@ -159,19 +185,43 @@ class MainActivity : ComponentActivity() {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         FilterChip(selected = !compactClips, onClick = {
                                             compactClips = false
+                                            selecting = false
+                                            selectedClips = emptySet()
                                             displayPreferences.edit().putBoolean("compact", false).apply()
-                                        }, label = { Text("Imagem grande") })
+                                        }, label = { Text("Imagem grande") }, leadingIcon = { LibraryIcon(LibraryGlyph.LARGE) })
                                         FilterChip(selected = compactClips, onClick = {
                                             compactClips = true
                                             displayPreferences.edit().putBoolean("compact", true).apply()
-                                        }, label = { Text("Lista") })
+                                        }, label = { Text("Lista") }, leadingIcon = { LibraryIcon(LibraryGlyph.LIST) })
                                     }
+                                }
+                            }
+                            if (compactClips && clips.isNotEmpty()) item {
+                                if (selecting) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        LibraryAction(LibraryGlyph.DELETE, "Excluir (${selectedClips.size})",
+                                            enabled = selectedClips.isNotEmpty()) { deletionBatch = selectedClips.toList() }
+                                        TextButton(onClick = {
+                                            selecting = false
+                                            selectedClips = emptySet()
+                                        }) { Text("Cancelar seleção") }
+                                    }
+                                } else {
+                                    TextButton(onClick = { selecting = true }) { Text("Selecionar clipes") }
                                 }
                             }
                             if (clips.isEmpty()) item { Text("Os clipes aparecem aqui e na galeria.") }
                             items(clips, key = { it.uri.toString() }) { clip ->
                                 ClipCard(clip, compactClips, play = { playing = clip },
-                                    edit = { editing = clip }, delete = { deleting = clip })
+                                    edit = { editing = clip }, delete = { deleting = clip },
+                                    checked = clip.uri in selectedClips,
+                                    onSelect = if (compactClips && selecting) {
+                                        {
+                                            selectedClips = if (clip.uri in selectedClips) selectedClips - clip.uri
+                                                else selectedClips + clip.uri
+                                        }
+                                    } else null
+                                )
                             }
                             item {
                                 val galleryPermissionGranted = refresh.let {
@@ -215,7 +265,31 @@ class MainActivity : ComponentActivity() {
                         dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancelar") } }
                     )
                 }
-                playing?.let { ClipPlayer(it) { playing = null } }
+                deletionBatch?.let { targets ->
+                    AlertDialog(
+                        onDismissRequest = { deletionBatch = null },
+                        title = { Text("Excluir clipes selecionados?") },
+                        text = { Text("Remover ${targets.size} da galeria?") },
+                        confirmButton = {
+                            LibraryAction(LibraryGlyph.DELETE, "Excluir") {
+                                deletionBatch = null
+                                selecting = false
+                                selectedClips = emptySet()
+                                deleteClips(targets)
+                            }
+                        },
+                        dismissButton = { TextButton(onClick = { deletionBatch = null }) { Text("Cancelar") } }
+                    )
+                }
+                playing?.let { clip ->
+                    ClipPlayer(clip, close = { playing = null }, edit = {
+                        playing = null
+                        editing = clip
+                    }, delete = {
+                        playing = null
+                        deleting = clip
+                    })
+                }
                 editing?.let { original ->
                     val clip = clips.firstOrNull { it.uri == original.uri } ?: original
                     ClipEditor(clip, exporting, close = { editing = null }, rename = { renameClip(clip.uri, it) }) { kept, replaceOriginal ->
@@ -253,6 +327,8 @@ class MainActivity : ComponentActivity() {
         outState.putString("pendingCoverDelete", pendingCoverDelete?.toString())
         outState.putString("renameUri", pendingRename?.first?.toString())
         outState.putString("renameName", pendingRename?.second)
+        outState.putStringArrayList("batchQueue", ArrayList(batchQueue.map(Uri::toString)))
+        outState.putStringArrayList("pendingBatch", ArrayList(pendingBatch.map(Uri::toString)))
     }
 
     private fun begin(options: CaptureOptions, withOverlay: Boolean) {
@@ -305,6 +381,51 @@ class MainActivity : ComponentActivity() {
                 }
             }.orEmpty()
         }.getOrElse { emptyList() }
+    }
+
+    private fun deleteClips(targets: List<Uri>) {
+        batchQueue.clear()
+        batchQueue.addAll(targets)
+        continueBatchDelete()
+    }
+
+    private fun continueBatchDelete() {
+        val permissionRequired = mutableListOf<Uri>()
+        while (batchQueue.isNotEmpty() && permissionRequired.size < 500) {
+            val uri = batchQueue.removeFirst()
+            try {
+                if (contentResolver.delete(uri, null, null) > 0) deleteClipCover(this, uri)
+            } catch (failure: SecurityException) {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    permissionRequired += uri
+                } else if (failure is RecoverableSecurityException) {
+                    val request = failure.userAction.actionIntent
+                    pendingBatch = listOf(uri)
+                    if (runCatching {
+                        batchConsent.launch(IntentSenderRequest.Builder(request.intentSender).build())
+                    }.isSuccess) {
+                        refresh++
+                        return
+                    }
+                    pendingBatch = emptyList()
+                    message("Não foi possível excluir um dos clipes.")
+                }
+            } catch (failure: Exception) {
+                message("Não foi possível excluir um dos clipes.")
+            }
+        }
+        refresh++
+        if (Build.VERSION.SDK_INT >= 30 && permissionRequired.isNotEmpty()) {
+            pendingBatch = permissionRequired
+            runCatching {
+                val request = MediaStore.createDeleteRequest(contentResolver, permissionRequired)
+                batchConsent.launch(IntentSenderRequest.Builder(request.intentSender).build())
+            }.onFailure {
+                pendingBatch = emptyList()
+                batchQueue.clear()
+                message("Não foi possível excluir os clipes selecionados.")
+            }
+        }
     }
 
     private fun deleteClip(uri: Uri, replacement: Boolean = false) {

@@ -1,0 +1,97 @@
+package app.replayclips
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.dp
+
+internal enum class LibraryGlyph { LARGE, LIST, PLAY, PAUSE, EDIT, DELETE, FULLSCREEN, EXIT_FULLSCREEN }
+
+@Composable
+internal fun LibraryIcon(glyph: LibraryGlyph, color: Color = LocalContentColor.current) {
+    Canvas(Modifier.size(18.dp)) {
+        val u = size.minDimension / 24
+        fun dot(x: Int, y: Int) = Offset(x * u, y * u)
+        fun segment(x: Int, y: Int, endX: Int, endY: Int) =
+            drawLine(color, dot(x, y), dot(endX, endY), strokeWidth = 2 * u, cap = StrokeCap.Round)
+        fun box(x: Int, y: Int, width: Int, height: Int) =
+            drawRect(color, dot(x, y), Size(width * u, height * u), style = Stroke(1.8f * u))
+        when (glyph) {
+            LibraryGlyph.LARGE -> {
+                box(3, 4, 18, 12)
+                segment(5, 20, 19, 20)
+            }
+            LibraryGlyph.LIST -> {
+                for (row in 0..2) {
+                    val y = 5 + row * 7
+                    segment(3, y, 14, y)
+                    box(17, y - 2, 4, 4)
+                }
+            }
+            LibraryGlyph.PLAY -> {
+                val triangle = Path().apply {
+                    moveTo(7 * u, 4 * u)
+                    lineTo(20 * u, 12 * u)
+                    lineTo(7 * u, 20 * u)
+                    close()
+                }
+                drawPath(triangle, color)
+            }
+            LibraryGlyph.PAUSE -> {
+                segment(9, 5, 9, 19)
+                segment(15, 5, 15, 19)
+            }
+            LibraryGlyph.EDIT -> {
+                segment(5, 19, 8, 18)
+                segment(8, 18, 20, 6)
+                segment(20, 6, 17, 3)
+                segment(17, 3, 5, 15)
+                segment(5, 15, 5, 19)
+                segment(14, 6, 17, 9)
+            }
+            LibraryGlyph.DELETE -> {
+                segment(4, 6, 20, 6)
+                segment(9, 3, 15, 3)
+                segment(6, 7, 7, 20)
+                segment(18, 7, 17, 20)
+                segment(7, 20, 17, 20)
+                segment(10, 10, 10, 16)
+                segment(14, 10, 14, 16)
+            }
+            LibraryGlyph.FULLSCREEN, LibraryGlyph.EXIT_FULLSCREEN -> {
+                val inset = glyph == LibraryGlyph.EXIT_FULLSCREEN
+                for (x in listOf(1, -1)) for (y in listOf(1, -1)) {
+                    val cornerX = 12 + x * if (inset) 3 else 8
+                    val cornerY = 12 + y * if (inset) 3 else 8
+                    val direction = if (inset) 1 else -1
+                    segment(cornerX, cornerY, cornerX + x * direction * 5, cornerY)
+                    segment(cornerX, cornerY, cornerX, cornerY + y * direction * 5)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LibraryAction(glyph: LibraryGlyph, label: String, enabled: Boolean = true, click: () -> Unit) {
+    TextButton(onClick = click, enabled = enabled, contentPadding = PaddingValues(horizontal = 7.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            LibraryIcon(glyph)
+            Text(label, maxLines = 1)
+        }
+    }
+}
