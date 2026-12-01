@@ -149,14 +149,14 @@ internal class FloatingSave(
                         label.animate().scaleX(1f).scaleY(1f)
                             .setDuration(150).withEndAction {
                                 if (feedback === label) {
-                                    label.animate().alpha(0f).translationY(-dp(6).toFloat()).setStartDelay(290)
+                                    label.animate().alpha(0f).translationY(-dp(6).toFloat()).setStartDelay(950)
                                         .setDuration(260).withEndAction { if (feedback === label) clearFeedback() }.start()
                                 }
                             }.start()
                     }
                 }.start()
         } else {
-            label.postDelayed({ if (feedback === label) clearFeedback() }, 950)
+            label.postDelayed({ if (feedback === label) clearFeedback() }, FEEDBACK_MS)
         }
     }
 
@@ -286,6 +286,6 @@ internal class FloatingSave(
 
     internal companion object {
         const val IMPLODE_MS = 180L
-        const val FEEDBACK_MS = 1030L
+        const val FEEDBACK_MS = 1690L
     }
 }
