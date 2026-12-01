@@ -94,7 +94,20 @@ class MainActivity : ComponentActivity() {
             val scope = rememberCoroutineScope()
             val overlayAllowed = remember(refresh) { Settings.canDrawOverlays(this) }
             MaterialTheme(colorScheme = darkColorScheme(
-                primary = Color(0xFFC9FF72), background = Color(0xFF111510), surface = Color(0xFF1C221B)
+                primary = Color(0xFFD9A8FF),
+                onPrimary = Color(0xFF2D074A),
+                primaryContainer = Color(0xFF502284),
+                onPrimaryContainer = Color(0xFFF9E9FF),
+                secondary = Color(0xFFFF85D0),
+                secondaryContainer = Color(0xFF68204F),
+                onSecondaryContainer = Color(0xFFFFE4F5),
+                tertiary = Color(0xFF59F4F5),
+                background = Color(0xFF100B20),
+                surface = Color(0xFF1C1331),
+                surfaceVariant = Color(0xFF35234D),
+                onSurface = Color(0xFFF9F0FF),
+                onSurfaceVariant = Color(0xFFE5D6F0),
+                outline = Color(0xFFAB83C5)
             )) {
                 Scaffold { padding ->
                     LazyColumn(
@@ -103,7 +116,7 @@ class MainActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         item {
-                            Text("Replay Clips", style = MaterialTheme.typography.headlineLarge)
+                            Text("Replay Clips", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
                             Text("${options.seconds} s • ${options.quality.label}")
                         }
                         item {
@@ -139,7 +152,7 @@ class MainActivity : ComponentActivity() {
                                 it.store(this@MainActivity)
                             }, authorize = { openOverlaySettings() })
                         }
-                        item { Text("Clipes salvos", style = MaterialTheme.typography.titleLarge) }
+                        item { Text("Clipes salvos", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.tertiary) }
                         if (clips.isEmpty()) item { Text("Os clipes aparecem aqui e na galeria.") }
                         items(clips, key = { it.uri.toString() }) { clip ->
                             OutlinedCard(modifier = Modifier.fillMaxWidth()) {

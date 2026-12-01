@@ -1,43 +1,56 @@
 package app.replayclips
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
-import android.widget.Button
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.TextView
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
-internal class FloatingSave(context: Context, save: () -> Unit) {
+internal class FloatingSave(private val context: Context, save: () -> Unit) {
     private val windows = context.getSystemService(WindowManager::class.java)
     private val density = context.resources.displayMetrics.density
+    private fun dp(value: Int) = (value * density).roundToInt()
+
+    @SuppressLint("RtlHardcoded")
     private val layout = WindowManager.LayoutParams(
-        (78 * density).roundToInt(), (48 * density).roundToInt(),
-        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        dp(60), dp(60), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_SECURE,
         PixelFormat.TRANSLUCENT
     ).apply {
         gravity = Gravity.TOP or Gravity.LEFT
-        x = (16 * density).roundToInt()
-        y = (72 * density).roundToInt()
+        x = dp(16)
+        y = dp(72)
     }
-    private val button = Button(context).apply {
-        text = "Salvar"
+    private val button = BlackHole(context).apply {
         contentDescription = "Salvar clipe"
-        isAllCaps = false
-        setTextColor(0xFF17210A.toInt())
-        background = GradientDrawable().apply {
-            setColor(0xFFC9FF72.toInt())
-            cornerRadius = 24 * density
+        isFocusable = true
+        setOnClickListener {
+            pulse()
+            save()
         }
-        setOnClickListener { save() }
     }
+    private var feedback: TextView? = null
 
-    @SuppressLint("ClickableViewAccessibility", "RtlHardcoded")
+    @SuppressLint("ClickableViewAccessibility")
     fun show() {
         val slop = ViewConfiguration.get(button.context).scaledTouchSlop
         var touchX = 0f
@@ -72,7 +85,132 @@ internal class FloatingSave(context: Context, save: () -> Unit) {
         windows.addView(button, layout)
     }
 
+    fun showSaved() {
+        if (!button.isAttachedToWindow) return
+        clearFeedback()
+        val width = dp(144)
+        val height = dp(44)
+        val labels = WindowManager.LayoutParams(width, height, layout.type,
+            layout.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, PixelFormat.TRANSLUCENT).apply {
+            gravity = layout.gravity
+            x = (layout.x + (layout.width - width) / 2)
+                .coerceIn(0, (context.resources.displayMetrics.widthPixels - width).coerceAtLeast(0))
+            y = if (layout.y >= height) layout.y - height else layout.y + layout.height
+        }
+        val label = TextView(context).apply {
+            text = "CLIPE SALVO!"
+            gravity = Gravity.CENTER
+            textSize = 18f
+            setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD_ITALIC))
+            setTextColor(0xFFFFEE72.toInt())
+            setShadowLayer(dp(4).toFloat(), 0f, dp(2).toFloat(), Color.BLACK)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        if (runCatching { windows.addView(label, labels) }.isFailure) return
+        feedback = label
+        if (ValueAnimator.areAnimatorsEnabled()) {
+            label.scaleX = 0.65f
+            label.scaleY = 0.65f
+            label.animate().scaleX(1.14f).scaleY(1.14f).translationY(-dp(6).toFloat()).setDuration(130)
+                .withEndAction {
+                    if (feedback === label) {
+                        label.animate().scaleX(1f).scaleY(1f).translationY(-dp(13).toFloat())
+                            .setDuration(150).withEndAction {
+                                if (feedback === label) {
+                                    label.animate().alpha(0f).translationY(-dp(23).toFloat()).setStartDelay(420)
+                                        .setDuration(260).withEndAction { if (feedback === label) clearFeedback() }.start()
+                                }
+                            }.start()
+                    }
+                }.start()
+        } else {
+            label.postDelayed({ if (feedback === label) clearFeedback() }, 950)
+        }
+    }
+
+    private fun clearFeedback() {
+        val label = feedback ?: return
+        feedback = null
+        label.animate().cancel()
+        if (label.isAttachedToWindow) windows.removeViewImmediate(label)
+    }
+
     fun close() {
+        clearFeedback()
         if (button.isAttachedToWindow) windows.removeViewImmediate(button)
+    }
+
+    private class BlackHole(context: Context) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val orbit = RectF()
+        private val glow = RadialGradient(0f, 0f, 24f,
+            intArrayOf(Color.TRANSPARENT, 0xD48B42FF.toInt(), 0x003218A7),
+            floatArrayOf(0.24f, 0.58f, 1f), Shader.TileMode.CLAMP)
+        private val start = SystemClock.uptimeMillis()
+        private var clickedAt = Long.MIN_VALUE
+
+        fun pulse() {
+            clickedAt = SystemClock.uptimeMillis()
+            invalidate()
+        }
+
+        override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(info)
+            info.className = "android.widget.Button"
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val animated = ValueAnimator.areAnimatorsEnabled()
+            val now = SystemClock.uptimeMillis()
+            val turn = if (animated) (now - start) % 4500 / 4500f else 0.2f
+            val age = if (clickedAt == Long.MIN_VALUE) 1000L else now - clickedAt
+            val scale = if (animated) when {
+                age < 105 -> 1f + 0.23f * age / 105f
+                age < 255 -> 1.23f - 0.33f * (age - 105) / 150f
+                age < 400 -> 0.90f + 0.10f * (age - 255) / 145f
+                else -> 1f
+            } else 1f
+
+            canvas.save()
+            canvas.translate(width / 2f, height / 2f)
+            val unit = minOf(width, height) / 60f * scale
+            canvas.scale(unit, unit)
+            paint.style = Paint.Style.FILL
+            paint.shader = glow
+            canvas.drawCircle(0f, 0f, 24f, paint)
+            paint.shader = null
+
+            canvas.save()
+            canvas.rotate(-23f + 10f * sin(turn * 2f * PI.toFloat()))
+            orbit.set(-22f, -9f, 22f, 9f)
+            val angle = turn * 360f
+            paint.style = Paint.Style.STROKE
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.strokeWidth = 3f
+            paint.color = 0xFF8252FE.toInt()
+            canvas.drawOval(orbit, paint)
+            paint.color = 0xFFFC54C8.toInt()
+            canvas.drawArc(orbit, angle, 90f, false, paint)
+            paint.color = 0xFF69F9FF.toInt()
+            canvas.drawArc(orbit, angle + 160f, 62f, false, paint)
+            paint.style = Paint.Style.FILL
+            for (index in 0..2) {
+                val position = angle * PI.toFloat() / 180f + index * 2.1f
+                paint.color = if (index == 1) 0xFFF6A7FF.toInt() else 0xFFFFEEAE.toInt()
+                canvas.drawCircle(23f * cos(position), 11f * sin(position), 1.25f, paint)
+            }
+            canvas.restore()
+
+            paint.color = 0xFF090414.toInt()
+            canvas.drawCircle(0f, 0f, 10f, paint)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 1.5f
+            paint.color = 0xFFFF9EEA.toInt()
+            orbit.set(-10.4f, -10.4f, 10.4f, 10.4f)
+            canvas.drawArc(orbit, angle - 100f, 145f, false, paint)
+            canvas.restore()
+            if (animated && isShown) postInvalidateOnAnimation()
+        }
     }
 }

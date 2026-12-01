@@ -198,6 +198,7 @@ class CaptureService : Service() {
     }
 
     private fun save() {
+        val feedbackOverlay = overlay
         val video = videoFormat ?: return waitForVideo()
         val audio = audioFormat
         val buffer = history ?: return
@@ -212,6 +213,7 @@ class CaptureService : Service() {
                 saving = false
                 if (result.isSuccess) {
                     clipCount.value++
+                    runCatching { feedbackOverlay?.showSaved() }
                 } else {
                     Log.e(TAG, "Falha ao exportar clipe", result.exceptionOrNull())
                 }
