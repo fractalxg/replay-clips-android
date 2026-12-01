@@ -93,6 +93,8 @@ internal class FloatingSave(private val context: Context, save: () -> Unit) {
         val labels = WindowManager.LayoutParams(width, height, layout.type,
             layout.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, PixelFormat.TRANSLUCENT).apply {
             gravity = layout.gravity
+            // Keep the feedback window below Android's touch-obscuring opacity threshold.
+            alpha = 0.75f
             x = (layout.x + (layout.width - width) / 2)
                 .coerceIn(0, (context.resources.displayMetrics.widthPixels - width).coerceAtLeast(0))
             y = if (layout.y >= height) layout.y - height else layout.y + layout.height
