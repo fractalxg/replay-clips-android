@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.PointF
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
@@ -75,13 +76,17 @@ internal class FloatingSave(
         button.startSaving()
     }
 
-    fun showGravityRipple(palette: Palette) {
+    fun gravityOrigin(): PointF? {
+        if (!button.isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled()) return null
+        val pair = IntArray(2)
+        button.getLocationOnScreen(pair)
+        return PointF(pair[0] + button.width / 2f, pair[1] + button.height / 2f)
+    }
+
+    fun showGravityRipple(origin: PointF, palette: Palette, frame: Bitmap?) {
         if (!button.isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled()) return
         clearGravityRipple()
-        val origin = IntArray(2)
-        button.getLocationOnScreen(origin)
-        val view = GravityRipple(context, origin[0] + button.width / 2f,
-            origin[1] + button.height / 2f, palette) { finished ->
+        val view = GravityRipple(context, origin.x, origin.y, frame, palette) { finished ->
             if (ripple === finished) clearGravityRipple()
         }
         windows.addView(view, GravityRipple.window())
@@ -144,7 +149,7 @@ internal class FloatingSave(
             layout.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, PixelFormat.TRANSLUCENT).apply {
             gravity = layout.gravity
             // Keep the feedback window below Android's touch-obscuring opacity threshold.
-            alpha = 0.68f
+            alpha = 0.65f
             x = (layout.x + (layout.width - width) / 2)
                 .coerceIn(0, (context.resources.displayMetrics.widthPixels - width).coerceAtLeast(0))
             y = (layout.y + (layout.height - height) / 2)

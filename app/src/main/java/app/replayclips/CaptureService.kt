@@ -11,11 +11,13 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -23,12 +25,15 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.provider.Settings
 import android.util.Log
 import android.view.Surface
 import android.widget.Toast
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
+import java.io.FileDescriptor
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.file.Files
@@ -222,14 +227,21 @@ class CaptureService : Service() {
         saving = true
         val options = CaptureOptions.read(this)
         runCatching { feedbackOverlay?.startSaving() }
-        if (fromOverlay && options.gravityRipple) {
-            runCatching { feedbackOverlay?.showGravityRipple(options.iconPalette) }
-                .onFailure { Log.w(TAG, "Ondulação indisponível", it) }
-        }
+        val rippleOrigin = if (fromOverlay && options.gravityRipple) feedbackOverlay?.gravityOrigin() else null
         update("Salvando clipe…")
         val includeFrames = feedbackOverlay != null && options.orbitFrames &&
             android.animation.ValueAnimator.areAnimatorsEnabled()
         writer.execute {
+            if (rippleOrigin != null) {
+                val frame = runCatching { readRippleFrame(snapshot, video) }
+                    .onFailure { Log.w(TAG, "Quadro de refração indisponível", it) }.getOrNull()
+                main.post {
+                    if (recording && overlay === feedbackOverlay && CaptureOptions.read(this).gravityRipple) {
+                        runCatching { feedbackOverlay?.showGravityRipple(rippleOrigin, options.iconPalette, frame) }
+                            .onFailure { Log.w(TAG, "Ondulação indisponível", it) }
+                    }
+                }
+            }
             val result = runCatching { export(snapshot, video, audio) }
             val coverUri = if (fromOverlay) result.getOrNull()?.takeIf { uri ->
                 val lastVideoTime = snapshot.last { !it.audio }.time
@@ -270,37 +282,61 @@ class CaptureService : Service() {
         Toast.makeText(this, "Aguarde o início da captura.", Toast.LENGTH_SHORT).show()
     }
 
-    private fun export(snapshot: List<ReplayBuffer.Sample>, video: MediaFormat, audio: MediaFormat?): android.net.Uri {
-        return ClipStorage.write(this, "Replay") { descriptor ->
-            val muxer = MediaMuxer(descriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-            var reader: RandomAccessFile? = null
-            var opened: java.io.File? = null
-            try {
-                val videoTrack = muxer.addTrack(video)
-                val audioTrack = if (audio != null && snapshot.any { it.audio }) muxer.addTrack(audio) else -1
-                muxer.start()
-                val firstTime = snapshot.first().time
-                val info = MediaCodec.BufferInfo()
-                val data = ByteArray(snapshot.maxOf { it.size })
-                val bytes = ByteBuffer.wrap(data)
-                for (sample in snapshot) {
-                    if (sample.file != opened) {
-                        reader?.close()
-                        reader = RandomAccessFile(sample.file, "r")
-                        opened = sample.file
-                    }
-                    val input = checkNotNull(reader)
-                    input.seek(sample.offset)
-                    input.readFully(data, 0, sample.size)
-                    bytes.clear()
-                    bytes.limit(sample.size)
-                    info.set(0, sample.size, sample.time - firstTime, if (sample.key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
-                    muxer.writeSampleData(if (sample.audio) audioTrack else videoTrack, bytes, info)
-                }
-                muxer.stop()
-            } finally {
-                try { reader?.close() } finally { muxer.release() }
+    private fun readRippleFrame(snapshot: List<ReplayBuffer.Sample>, video: MediaFormat): Bitmap? {
+        val samples = snapshot.filterNot { it.audio }
+        val key = samples.dropLast(1).indexOfLast { it.key }.coerceAtLeast(0)
+        val recent = samples.subList(key, samples.size)
+        val file = File.createTempFile("replay-ripple-", ".mp4", cacheDir)
+        try {
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_WRITE).use { descriptor ->
+                mux(recent, video, null, descriptor.fileDescriptor)
             }
+
+            val decoder = MediaMetadataRetriever()
+            try {
+                decoder.setDataSource(file.absolutePath)
+                return decoder.getScaledFrameAtTime(recent.last().time - recent.first().time,
+                    MediaMetadataRetriever.OPTION_CLOSEST, 640, 360)
+            } finally {
+                decoder.release()
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    private fun export(snapshot: List<ReplayBuffer.Sample>, video: MediaFormat, audio: MediaFormat?): android.net.Uri =
+        ClipStorage.write(this, "Replay") { descriptor -> mux(snapshot, video, audio, descriptor) }
+
+    private fun mux(snapshot: List<ReplayBuffer.Sample>, video: MediaFormat, audio: MediaFormat?, descriptor: FileDescriptor) {
+        val muxer = MediaMuxer(descriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        var reader: RandomAccessFile? = null
+        var opened: java.io.File? = null
+        try {
+            val videoTrack = muxer.addTrack(video)
+            val audioTrack = if (audio != null && snapshot.any { it.audio }) muxer.addTrack(audio) else -1
+            muxer.start()
+            val firstTime = snapshot.first().time
+            val info = MediaCodec.BufferInfo()
+            val data = ByteArray(snapshot.maxOf { it.size })
+            val bytes = ByteBuffer.wrap(data)
+            for (sample in snapshot) {
+                if (sample.file != opened) {
+                    reader?.close()
+                    reader = RandomAccessFile(sample.file, "r")
+                    opened = sample.file
+                }
+                val input = checkNotNull(reader)
+                input.seek(sample.offset)
+                input.readFully(data, 0, sample.size)
+                bytes.clear()
+                bytes.limit(sample.size)
+                info.set(0, sample.size, sample.time - firstTime, if (sample.key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
+                muxer.writeSampleData(if (sample.audio) audioTrack else videoTrack, bytes, info)
+            }
+            muxer.stop()
+        } finally {
+            try { reader?.close() } finally { muxer.release() }
         }
     }
 
