@@ -17,7 +17,8 @@ internal data class CaptureOptions(
     val iconPalette: Palette = Palette.NEBULA,
     val iconSizeDp: Int = 60,
     val orbitFrames: Boolean = true,
-    val gravityRipple: Boolean = true
+    val gravityRipple: Boolean = true,
+    val movingIcon: Boolean = false
 ) {
     fun store(context: Context) {
         preferences(context).edit()
@@ -25,7 +26,7 @@ internal data class CaptureOptions(
             .putBoolean("audio", audio).putBoolean("overlay", overlay)
             .putString("appPalette", appPalette.name).putString("iconPalette", iconPalette.name)
             .putInt("iconSizeDp", iconSizeDp).putBoolean("orbitFrames", orbitFrames)
-            .putBoolean("gravityRipple", gravityRipple).apply()
+            .putBoolean("gravityRipple", gravityRipple).putBoolean("movingIcon", movingIcon).apply()
     }
 
     companion object {
@@ -48,7 +49,8 @@ internal data class CaptureOptions(
                     else -> 60
                 }).coerceIn(MIN_ICON_DP, MAX_ICON_DP),
                 orbitFrames = prefs.getBoolean("orbitFrames", true),
-                gravityRipple = prefs.getBoolean("gravityRipple", true)
+                gravityRipple = prefs.getBoolean("gravityRipple", true),
+                movingIcon = prefs.getBoolean("movingIcon", false)
             )
         }
     }

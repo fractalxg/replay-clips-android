@@ -31,6 +31,7 @@ internal class FloatingSave(
     private val context: Context,
     palette: Palette,
     sizeDp: Int,
+    initialMovement: Boolean,
     save: () -> Unit
 ) {
     private val windows = context.getSystemService(WindowManager::class.java)
@@ -57,8 +58,52 @@ internal class FloatingSave(
     private var goldOnSave = false
     private var ripple: GravityRipple? = null
     private val reveal = Runnable { showSavedLabel() }
+    private var moving = initialMovement
+    private var touching = false
+    private var saving = false
+    private var resumeAt = 0L
+    private var motionX = 1
+    private var motionY = 1
+    private var carryX = 0f
+    private var carryY = 0f
+    private val motion = object : Runnable {
+        override fun run() {
+            if (!moving || !button.isAttachedToWindow) return
+            if (!touching && !saving && SystemClock.uptimeMillis() >= resumeAt && ValueAnimator.areAnimatorsEnabled()) {
+                moveButton()
+            }
+            if (moving) button.postDelayed(this, 40L)
+        }
+    }
 
-    fun updateAppearance(palette: Palette, sizeDp: Int) {
+    private fun moveButton() {
+        val screen = button.resources.displayMetrics
+        val maxX = (screen.widthPixels - layout.width).coerceAtLeast(0)
+        val maxY = (screen.heightPixels - layout.height).coerceAtLeast(0)
+        carryX += motionX * density * 1.12f
+        carryY += motionY * density * 0.76f
+        val stepX = carryX.toInt()
+        val stepY = carryY.toInt()
+        carryX -= stepX
+        carryY -= stepY
+        val nextX = (layout.x + stepX).coerceIn(0, maxX)
+        val nextY = (layout.y + stepY).coerceIn(0, maxY)
+        if (stepX != 0 && (nextX == 0 || nextX == maxX)) motionX = -motionX
+        if (stepY != 0 && (nextY == 0 || nextY == maxY)) motionY = -motionY
+        if (nextX == layout.x && nextY == layout.y) return
+        layout.x = nextX
+        layout.y = nextY
+        if (runCatching { windows.updateViewLayout(button, layout) }.isFailure) moving = false
+    }
+
+    private fun updateMotion(enabled: Boolean) {
+        moving = enabled
+        button.removeCallbacks(motion)
+        if (moving && button.isAttachedToWindow) button.postDelayed(motion, 40L)
+    }
+
+    fun updateAppearance(palette: Palette, sizeDp: Int, animateMovement: Boolean) {
+        if (moving != animateMovement) updateMotion(animateMovement)
         currentPalette = palette
         button.updatePalette(palette)
         val pixels = dp(sizeDp)
@@ -74,6 +119,7 @@ internal class FloatingSave(
     }
 
     fun startSaving(showGoldenWave: Boolean = false) {
+        saving = true
         goldOnSave = showGoldenWave
         button.removeCallbacks(reveal)
         clearFeedback()
@@ -106,6 +152,8 @@ internal class FloatingSave(
     fun finishSaving(saved: Boolean, frames: List<Bitmap> = emptyList()) {
         if (!button.isAttachedToWindow) return
         val revealDelay = button.finishSaving(saved, frames)
+        saving = false
+        resumeAt = SystemClock.uptimeMillis() + if (saved) revealDelay + FEEDBACK_MS + RETURN_MS else 450L
         if (saved) button.postDelayed(reveal, revealDelay)
     }
 
@@ -117,10 +165,13 @@ internal class FloatingSave(
         var startX = 0
         var startY = 0
         var dragging = false
+        var lastDragX = 0f
         button.setOnTouchListener { view, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    touching = true
                     touchX = event.rawX
+                    lastDragX = event.rawX
                     touchY = event.rawY
                     startX = layout.x
                     startY = layout.y
@@ -131,17 +182,25 @@ internal class FloatingSave(
                     val dy = event.rawY - touchY
                     dragging = dragging || abs(dx) > slop || abs(dy) > slop
                     if (dragging) {
+                        button.drag(event.rawX - lastDragX)
                         val screen = view.resources.displayMetrics
                         layout.x = (startX + dx.roundToInt()).coerceIn(0, (screen.widthPixels - layout.width).coerceAtLeast(0))
                         layout.y = (startY + dy.roundToInt()).coerceIn(0, (screen.heightPixels - layout.height).coerceAtLeast(0))
                         windows.updateViewLayout(view, layout)
                     }
+                    lastDragX = event.rawX
                 }
-                MotionEvent.ACTION_UP -> if (!dragging) view.performClick()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    touching = false
+                    resumeAt = maxOf(resumeAt, SystemClock.uptimeMillis() + 560L)
+                    button.endDrag()
+                    if (event.actionMasked == MotionEvent.ACTION_UP && !dragging) view.performClick()
+                }
             }
             true
         }
         windows.addView(button, layout)
+        updateMotion(moving)
     }
 
     private fun showSavedLabel() {
@@ -202,6 +261,7 @@ internal class FloatingSave(
     }
 
     fun close() {
+        updateMotion(false)
         clearGravityRipple()
         button.removeCallbacks(reveal)
         clearFeedback()
@@ -231,7 +291,22 @@ internal class FloatingSave(
         private var angle = 0f
         private var lastFrame = SystemClock.uptimeMillis()
         private var savingSince: Long? = null
+        private var dragging = false
+        private var dragTilt = 0f
+        private var dragTarget = 0f
         private var savedAt: Long? = null
+
+        fun drag(delta: Float) {
+            dragging = true
+            dragTarget = (delta / resources.displayMetrics.density * 0.8f).coerceIn(-11f, 11f)
+            invalidate()
+        }
+
+        fun endDrag() {
+            dragging = false
+            dragTarget = 0f
+            invalidate()
+        }
 
         fun startSaving() {
             savedAt = null
@@ -273,6 +348,7 @@ internal class FloatingSave(
             val delta = (now - lastFrame).coerceIn(0L, 50L)
             lastFrame = now
             if (animated) {
+                dragTilt += (dragTarget - dragTilt) * (delta / 75f).coerceAtMost(1f)
                 val speed = when {
                     successAge != null -> 0.65f
                     savingAge != null -> 0.49f
@@ -298,7 +374,8 @@ internal class FloatingSave(
                 successAge != null -> -27f
                 openingTilt != null -> 27f - 54f * openingTilt * openingTilt * (3f - 2f * openingTilt)
                 else -> -27f + 54f * returnProgress
-            } + 5f * sin(angle * PI.toFloat() / 180f)
+            } + 5f * sin(angle * PI.toFloat() / 180f) +
+                (if (animated) dragTilt + if (dragging) 3f * sin(now % 360 / 360f * 2f * PI.toFloat()) else 0f else 0f)
 
             canvas.save()
             canvas.translate(width / 2f, height / 2f)

@@ -1,7 +1,6 @@
 package app.replayclips
 
 import android.animation.ValueAnimator
-import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -41,26 +40,21 @@ internal fun BlackHolePreview(options: CaptureOptions, latestClip: Uri?) {
     var demonstration by remember { mutableIntStateOf(0) }
     var saved by remember { mutableStateOf(false) }
     var wave by remember { mutableIntStateOf(0) }
-    var waveFrame by remember { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(demonstration, icon) {
         val view = icon ?: return@LaunchedEffect
         if (demonstration == 0) return@LaunchedEffect
         saved = false
         wave = 0
-        waveFrame = null
         view.startSaving()
         val animated = ValueAnimator.areAnimatorsEnabled()
-        val frames = if ((previewFrames || previewWaves) && animated) withContext(Dispatchers.IO) {
-            val thumbnails = previewSource?.let { OrbitFrames.read(context, it) }.orEmpty()
-            thumbnails.ifEmpty { OrbitFrames.samples() }
+        val frames = if (previewFrames && animated) withContext(Dispatchers.IO) {
+            previewSource?.let { OrbitFrames.read(context, it) }.orEmpty()
         } else emptyList()
         if (previewWaves && animated) {
-            waveFrame = frames.firstOrNull()
             wave = 1
         }
         delay(510)
         delay(view.finishSaving(saved = true, tiles = if (previewFrames) frames else emptyList()))
-        waveFrame = null
         wave = if (previewWaves && animated) 2 else 0
         saved = true
         delay(FloatingSave.FEEDBACK_MS - if (animated) FloatingSave.IMPLODE_MS else 0L)
@@ -85,7 +79,7 @@ internal fun BlackHolePreview(options: CaptureOptions, latestClip: Uri?) {
                         key(demonstration, wave) {
                             AndroidView(
                                 factory = {
-                                    GravityRipple(it, null, null, waveFrame, options.iconPalette, golden = wave == 2) {}
+                                    GravityRipple(it, null, null, null, options.iconPalette, golden = wave == 2) {}
                                 },
                                 modifier = Modifier.matchParentSize()
                             )
@@ -121,6 +115,10 @@ internal fun AppearanceSettings(options: CaptureOptions, change: (CaptureOptions
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Ondulação gravitacional", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 Switch(checked = options.gravityRipple, onCheckedChange = { change(options.copy(gravityRipple = it)) })
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Movimentação do buraco negro", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Switch(checked = options.movingIcon, onCheckedChange = { change(options.copy(movingIcon = it)) })
             }
             Text("Paleta do app", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
