@@ -8,6 +8,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.hardware.display.DisplayManager
@@ -55,6 +56,20 @@ class CaptureService : Service() {
 
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() = finish("Captura encerrada")
+    }
+
+    private val capturePreferences by lazy { CaptureOptions.preferences(this) }
+    private val appearanceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "iconPalette" || key == "iconSize") {
+            val options = CaptureOptions.read(this)
+            runCatching { overlay?.updateAppearance(options.iconPalette, options.iconSize) }
+                .onFailure { Log.w(TAG, "Não foi possível atualizar o botão flutuante", it) }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        capturePreferences.registerOnSharedPreferenceChangeListener(appearanceListener)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -330,6 +345,7 @@ class CaptureService : Service() {
     }
 
     override fun onDestroy() {
+        capturePreferences.unregisterOnSharedPreferenceChangeListener(appearanceListener)
         if (recording || saving) currentStatus.value = Status("Captura encerrada")
         destroyed = true
         releaseCapture()

@@ -120,8 +120,7 @@ class MainActivity : ComponentActivity() {
                             item { AppearanceSettings(options, saveOptions) }
                             item {
                                 Text("Captura", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.tertiary)
-                                if (status.active) Text("A cor e o tamanho do botão serão aplicados na próxima captura.")
-                            }
+                           }
                             item { CaptureSettings(options, overlayAllowed, saveOptions, ::openOverlaySettings) }
                         } else {
                             item {

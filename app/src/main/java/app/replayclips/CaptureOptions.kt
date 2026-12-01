@@ -18,7 +18,7 @@ data class CaptureOptions(
     val iconSize: FloatingSize = FloatingSize.MEDIUM
 ) {
     fun store(context: Context) {
-        context.getSharedPreferences("capture", Context.MODE_PRIVATE).edit()
+        preferences(context).edit()
             .putInt("seconds", seconds).putString("quality", quality.name)
             .putBoolean("audio", audio).putBoolean("overlay", overlay)
             .putString("appPalette", appPalette.name).putString("iconPalette", iconPalette.name)
@@ -26,8 +26,11 @@ data class CaptureOptions(
     }
 
     companion object {
+        internal fun preferences(context: Context) =
+            context.getSharedPreferences("capture", Context.MODE_PRIVATE)
+
         fun read(context: Context): CaptureOptions {
-            val prefs = context.getSharedPreferences("capture", Context.MODE_PRIVATE)
+            val prefs = preferences(context)
             return CaptureOptions(
                 seconds = prefs.getInt("seconds", 30).coerceIn(5, 180),
                 quality = VideoQuality.entries.firstOrNull { it.name == prefs.getString("quality", null) } ?: VideoQuality.MEDIUM,

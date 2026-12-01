@@ -53,6 +53,20 @@ internal class FloatingSave(
     private var feedback: TextView? = null
     private val reveal = Runnable { showSavedLabel() }
 
+    fun updateAppearance(palette: Palette, size: FloatingSize) {
+        button.updatePalette(palette)
+        val pixels = dp(size.dp)
+        if (button.isAttachedToWindow && layout.width != pixels) {
+            val screen = context.resources.displayMetrics
+            val offset = (layout.width - pixels) / 2
+            layout.x = (layout.x + offset).coerceIn(0, (screen.widthPixels - pixels).coerceAtLeast(0))
+            layout.y = (layout.y + offset).coerceIn(0, (screen.heightPixels - pixels).coerceAtLeast(0))
+            layout.width = pixels
+            layout.height = pixels
+            windows.updateViewLayout(button, layout)
+        }
+    }
+
     fun startSaving() {
         button.removeCallbacks(reveal)
         clearFeedback()
@@ -159,18 +173,42 @@ internal class FloatingSave(
         if (button.isAttachedToWindow) windows.removeViewImmediate(button)
     }
 
-    private class BlackHole(context: Context, private val palette: Palette) : View(context) {
+    internal class BlackHole(context: Context, initialPalette: Palette) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val orbit = RectF()
-        private val glow = RadialGradient(0f, 0f, 24f,
+        private var palette = initialPalette
+        private var glow = makeGlow(initialPalette)
+
+        private fun makeGlow(palette: Palette) = RadialGradient(0f, 0f, 24f,
             intArrayOf(Color.TRANSPARENT, palette.base.toInt(), Color.TRANSPARENT),
             floatArrayOf(0.24f, 0.58f, 1f), Shader.TileMode.CLAMP)
+
+        fun updatePalette(next: Palette) {
+            if (palette == next) return
+            palette = next
+            glow = makeGlow(next)
+            invalidate()
+        }
         private var angle = 0f
         private var lastFrame = SystemClock.uptimeMillis()
         private var savingSince: Long? = null
         private var savedAt: Long? = null
 
-        fun startSaving() {
+        fun updateAppearance(palette: Palette, size: FloatingSize) {
+        button.updatePalette(palette)
+        val pixels = dp(size.dp)
+        if (button.isAttachedToWindow && layout.width != pixels) {
+            val screen = context.resources.displayMetrics
+            val offset = (layout.width - pixels) / 2
+            layout.x = (layout.x + offset).coerceIn(0, (screen.widthPixels - pixels).coerceAtLeast(0))
+            layout.y = (layout.y + offset).coerceIn(0, (screen.heightPixels - pixels).coerceAtLeast(0))
+            layout.width = pixels
+            layout.height = pixels
+            windows.updateViewLayout(button, layout)
+        }
+    }
+
+    fun startSaving() {
             savedAt = null
             savingSince = SystemClock.uptimeMillis()
             invalidate()
