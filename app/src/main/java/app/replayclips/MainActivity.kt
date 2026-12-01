@@ -19,6 +19,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -73,6 +74,7 @@ class MainActivity : ComponentActivity() {
         refresh++
     }
 
+    @OptIn(ExperimentalFoundationApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         overlayForSession = savedInstanceState?.getBoolean("overlayForSession") ?: false
@@ -116,6 +118,7 @@ class MainActivity : ComponentActivity() {
                             item {
                                 Text("Aparência", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
                             }
+                            stickyHeader { BlackHolePreview(options) }
                             item { AppearanceSettings(options, saveOptions) }
                             item {
                                 Text("Captura", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.tertiary)
@@ -137,6 +140,7 @@ class MainActivity : ComponentActivity() {
                             items(clips, key = { it.uri.toString() }) { clip ->
                                 Surface(modifier = Modifier.fillMaxWidth(), shape = panelCardShape) {
                                     Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        ClipThumbnail(clip.uri)
                                         Text(clip.name, style = MaterialTheme.typography.titleSmall)
                                         val size = String.format(Locale.forLanguageTag("pt-BR"), "%.2f MB", clip.bytes / 1_000_000.0)
                                         Text("$size • ${clipTime(clip.duration)} • ${DateFormat.format("dd/MM/yy HH:mm", clip.dateMillis)}", color = palette.muted)

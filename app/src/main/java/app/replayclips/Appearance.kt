@@ -50,12 +50,8 @@ internal enum class Palette(val label: String, val base: Long, val accent: Long,
     DAWN("Alvorada clara", 0xFF694BD0, 0xFFDE63A0, 0xFF27BFCF)
 }
 
-internal enum class FloatingSize(val label: String, val diameterDp: Int) {
-    SMALL("Pequeno", 48),
-    MEDIUM("Médio", 60),
-    LARGE("Grande", 76),
-    EXTRA_LARGE("Extra grande", 92)
-}
+internal const val MIN_ICON_DP = 36
+internal const val MAX_ICON_DP = 144
 
 internal val panelHeroShape = RoundedCornerShape(topStart = 32.dp, topEnd = 64.dp, bottomEnd = 32.dp, bottomStart = 12.dp)
 internal val panelCardShape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp, bottomEnd = 26.dp, bottomStart = 10.dp)

@@ -28,7 +28,7 @@ import kotlin.math.sin
 internal class FloatingSave(
     private val context: Context,
     palette: Palette,
-    size: FloatingSize,
+    sizeDp: Int,
     save: () -> Unit
 ) {
     private val windows = context.getSystemService(WindowManager::class.java)
@@ -37,7 +37,7 @@ internal class FloatingSave(
 
     @SuppressLint("RtlHardcoded")
     private val layout = WindowManager.LayoutParams(
-        dp(size.diameterDp), dp(size.diameterDp), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        dp(sizeDp), dp(sizeDp), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_SECURE,
         PixelFormat.TRANSLUCENT
     ).apply {
@@ -53,9 +53,9 @@ internal class FloatingSave(
     private var feedback: TextView? = null
     private val reveal = Runnable { showSavedLabel() }
 
-    fun updateAppearance(palette: Palette, size: FloatingSize) {
+    fun updateAppearance(palette: Palette, sizeDp: Int) {
         button.updatePalette(palette)
-        val pixels = dp(size.diameterDp)
+        val pixels = dp(sizeDp)
         if (button.isAttachedToWindow && layout.width != pixels) {
             val screen = context.resources.displayMetrics
             val offset = (layout.width - pixels) / 2
@@ -284,7 +284,7 @@ internal class FloatingSave(
         }
     }
 
-    private companion object {
+    internal companion object {
         const val IMPLODE_MS = 180L
         const val FEEDBACK_MS = 1030L
     }

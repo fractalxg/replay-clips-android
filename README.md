@@ -7,7 +7,7 @@ App Android para salvar os últimos segundos de uma partida. Requer Android 10 o
 1. Na aba **Opções**, escolha de 5 segundos a 3 minutos e selecione a qualidade desejada. A duração padrão é 30 segundos.
 2. Para gravar o som do jogo, deixe **Áudio interno do jogo** ativado e permita a gravação de áudio quando o Android solicitar. A faixa AAC recebe o áudio de reprodução que os apps permitem compartilhar.
 3. Para usar o botão sobre o jogo em um aparelho com captura de app individual, ative **Botão flutuante** e autorize a sobreposição.
-4. Use **Iniciar captura** para jogar sem a sobreposição e salvar pela notificação. Para usar o botão flutuante, toque em **Iniciar com botão flutuante**, escolha **Um app** no seletor do Android e selecione Fortnite. Se a opção **Um app** não aparecer, use o modo padrão. Toque no buraco negro flutuante para salvar o clipe. Os anéis aceleram durante a gravação do arquivo. Quando o MP4 é salvo, o ícone implode, mostra **CLIPE SALVO!** e retorna ao giro normal. Na aba **Opções**, escolha paletas independentes para o app e o botão e selecione um dos quatro tamanhos do ícone. Veja a prévia animada e ajuste cor e tamanho ao vivo, inclusive com o botão flutuante ativo. A interface usa os mesmos componentes e paletas do COLMI R12 Android, com quatro temas claros e Ameixa escura. O modo de tela inteira pode registrar um retângulo preto quando a sobreposição está visível.
+4. Use **Iniciar captura** para jogar sem a sobreposição e salvar pela notificação. Para usar o botão flutuante, toque em **Iniciar com botão flutuante**, escolha **Um app** no seletor do Android e selecione Fortnite. Se a opção **Um app** não aparecer, use o modo padrão. Toque no buraco negro flutuante para salvar o clipe. Os anéis aceleram durante a gravação do arquivo. Quando o MP4 é salvo, o ícone implode, mostra **CLIPE SALVO!** e retorna ao giro normal. Na aba **Opções**, escolha paletas independentes para o app e o botão e ajuste o tamanho do ícone pela barra de 36 a 144 dp. A prévia fica fixa no topo das opções e aceita toques para testar a animação. Cor e tamanho são atualizados ao vivo, inclusive com o botão flutuante ativo. A interface usa os mesmos componentes e paletas do COLMI R12 Android, com quatro temas claros e Ameixa escura. O modo de tela inteira pode registrar um retângulo preto quando a sobreposição está visível.
 
 | Qualidade | Resolução | FPS alvo | Bitrate alvo de vídeo |
 | --- | --- | --- | --- |
@@ -19,7 +19,7 @@ A captura usa H.264. A disponibilidade de cada perfil depende do codificador do 
 
 ## Clipes salvos
 
-A lista mostra tamanho em MB, duração e data. Use **Editar**, selecione um intervalo e toque em **Manter trecho**. Use **Prévia do trecho** para reproduzir somente o intervalo marcado no seletor. Repita para selecionar outros intervalos. Os trechos são unidos na ordem do vídeo original, incluindo o áudio quando disponível. **Salvar como cópia** guarda o original. **Substituir original** salva a edição e só então remove o arquivo antigo. Se o Android pedir autorização para remover o original e você cancelar, a edição fica disponível como cópia. **Excluir** remove o clipe selecionado do app e da galeria depois da confirmação.
+A lista mostra o primeiro quadro do vídeo, tamanho em MB, duração e data. Use **Editar**, selecione um intervalo e toque em **Manter trecho**. Use **Prévia do trecho** para reproduzir somente o intervalo marcado no seletor. Repita para selecionar outros intervalos. Os trechos são unidos na ordem do vídeo original, incluindo o áudio quando disponível. **Salvar como cópia** guarda o original. **Substituir original** salva a edição e só então remove o arquivo antigo. Se o Android pedir autorização para remover o original e você cancelar, a edição fica disponível como cópia. **Excluir** remove o clipe selecionado do app e da galeria depois da confirmação.
 
 ## Baixar e publicar
 
@@ -28,8 +28,8 @@ Baixe **ReplayClips.apk** em [Releases](https://github.com/fractalxg/replay-clip
 Para publicar uma nova versão a partir do commit atual, escolha uma tag inédita:
 
 ```sh
-git tag -a v0.2.13 -m "Replay Clips v0.2.13"
-git push origin v0.2.13
+git tag -a v0.2.14 -m "Replay Clips v0.2.14"
+git push origin v0.2.14
 ```
 
 O workflow executa os testes unitários e o lint, compila e verifica a assinatura do APK antes de publicar o asset. A assinatura de depuração pode mudar entre releases. Se o Android exigir uma reinstalação, os vídeos publicados na galeria podem ser encontrados no app com **Localizar clipes de uma instalação anterior**.

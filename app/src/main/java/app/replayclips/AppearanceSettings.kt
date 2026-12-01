@@ -1,12 +1,20 @@
 package app.replayclips
 
+import android.animation.ValueAnimator
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -17,21 +25,55 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 
 @Composable
+internal fun BlackHolePreview(options: CaptureOptions) {
+    var icon by remember { mutableStateOf<FloatingSave.BlackHole?>(null) }
+    var demonstration by remember { mutableIntStateOf(0) }
+    var saved by remember { mutableStateOf(false) }
+    LaunchedEffect(demonstration, icon) {
+        val view = icon ?: return@LaunchedEffect
+        if (demonstration == 0) return@LaunchedEffect
+        saved = false
+        view.startSaving()
+        delay(510)
+        view.finishSaving(saved = true)
+        val implosion = if (ValueAnimator.areAnimatorsEnabled()) FloatingSave.IMPLODE_MS else 0L
+        delay(implosion)
+        saved = true
+        delay(FloatingSave.FEEDBACK_MS - implosion)
+        saved = false
+    }
+
+    Surface(color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant, shape = panelCardShape,
+                modifier = Modifier.fillMaxWidth().clickable(role = Role.Button,
+                    onClickLabel = "Testar animação de salvamento") { demonstration++ }
+            ) {
+                Box(Modifier.fillMaxWidth().height(MAX_ICON_DP.dp + 8.dp), contentAlignment = Alignment.Center) {
+                    AndroidView(
+                        factory = { FloatingSave.BlackHole(it, options.iconPalette).also { view -> icon = view } },
+                        update = { it.updatePalette(options.iconPalette) },
+                        modifier = Modifier.size(options.iconSizeDp.dp)
+                    )
+                    AnimatedVisibility(saved, enter = fadeIn() + scaleIn(initialScale = 0.65f), exit = fadeOut()) {
+                        Surface(color = Color(0xFF36220D), contentColor = Color(0xFFFFF6A6), shape = CircleShape) {
+                            Text("CLIPE SALVO!", Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
+                        }
+                    }
+                    Text("Toque para testar", Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
+                        style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun AppearanceSettings(options: CaptureOptions, change: (CaptureOptions) -> Unit) {
     Surface(shape = panelCardShape) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Prévia do buraco negro", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Box(
-                Modifier.fillMaxWidth().heightIn(min = 106.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant, panelCardShape),
-                contentAlignment = Alignment.Center
-            ) {
-                AndroidView(
-                    factory = { FloatingSave.BlackHole(it, options.iconPalette) },
-                    update = { it.updatePalette(options.iconPalette) },
-                    modifier = Modifier.size(options.iconSize.diameterDp.dp)
-                )
-            }
             Text("Paleta do app", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (palette in AppPalette.entries) {
@@ -46,15 +88,13 @@ internal fun AppearanceSettings(options: CaptureOptions, change: (CaptureOptions
                         options.iconPalette == palette) { change(options.copy(iconPalette = palette)) }
                 }
             }
-            Text("Tamanho do ícone", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            for (group in FloatingSize.entries.chunked(2)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (size in group) {
-                        FilterChip(selected = options.iconSize == size, shape = CircleShape,
-                            onClick = { change(options.copy(iconSize = size)) }, label = { Text(size.label) })
-                    }
-                }
-            }
+            Text("Tamanho do ícone • ${options.iconSizeDp} dp",
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Slider(
+                value = options.iconSizeDp.toFloat(),
+                onValueChange = { change(options.copy(iconSizeDp = it.roundToInt())) },
+                valueRange = MIN_ICON_DP.toFloat()..MAX_ICON_DP.toFloat()
+            )
         }
     }
 }

@@ -60,9 +60,9 @@ class CaptureService : Service() {
 
     private val capturePreferences by lazy { CaptureOptions.preferences(this) }
     private val appearanceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == "iconPalette" || key == "iconSize") {
+        if (key == "iconPalette" || key == "iconSizeDp") {
             val options = CaptureOptions.read(this)
-            runCatching { overlay?.updateAppearance(options.iconPalette, options.iconSize) }
+            runCatching { overlay?.updateAppearance(options.iconPalette, options.iconSizeDp) }
                 .onFailure { Log.w(TAG, "Não foi possível atualizar o botão flutuante", it) }
         }
     }
@@ -138,7 +138,7 @@ class CaptureService : Service() {
                 intent.getBooleanExtra(SESSION_OVERLAY, false) && Settings.canDrawOverlays(this)
             ) {
                 runCatching {
-                    val view = FloatingSave(this, options.iconPalette, options.iconSize) { if (recording && !saving) save() }
+                    val view = FloatingSave(this, options.iconPalette, options.iconSizeDp) { if (recording && !saving) save() }
                     overlay = view
                     view.show()
                 }.onFailure { Log.w(TAG, "Sobreposição indisponível", it) }
