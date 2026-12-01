@@ -11,7 +11,7 @@ android {
         applicationId = "app.replayclips"
         minSdk = 29
         targetSdk = 35
-        versionCode = 21
+        versionCode = 22
         versionName = providers.gradleProperty("releaseVersion").orElse("0.1.0").get()
     }
 
