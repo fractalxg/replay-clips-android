@@ -222,14 +222,21 @@ class CaptureService : Service() {
         saving = true
         runCatching { feedbackOverlay?.startSaving() }
         update("Salvando clipe…")
+        val includeFrames = feedbackOverlay != null && CaptureOptions.read(this).orbitFrames &&
+            android.animation.ValueAnimator.areAnimatorsEnabled()
         writer.execute {
             val result = runCatching { export(snapshot, video, audio) }
+            val frames = if (includeFrames) result.getOrNull()?.let { OrbitFrames.read(this, it) }.orEmpty()
+                else emptyList()
             main.post {
                 buffer.releaseSnapshot()
                 saving = false
                 if (result.isSuccess) {
                     clipCount.value++
-                    runCatching { feedbackOverlay?.finishSaving(saved = true) }
+                    runCatching {
+                        val feedbackFrames = if (CaptureOptions.read(this).orbitFrames) frames else emptyList()
+                        feedbackOverlay?.finishSaving(saved = true, frames = feedbackFrames)
+                    }
                 } else {
                     runCatching { feedbackOverlay?.finishSaving(saved = false) }
                     Log.e(TAG, "Falha ao exportar clipe", result.exceptionOrNull())
@@ -250,8 +257,8 @@ class CaptureService : Service() {
         Toast.makeText(this, "Aguarde o início da captura.", Toast.LENGTH_SHORT).show()
     }
 
-    private fun export(snapshot: List<ReplayBuffer.Sample>, video: MediaFormat, audio: MediaFormat?) {
-        ClipStorage.write(this, "Replay") { descriptor ->
+    private fun export(snapshot: List<ReplayBuffer.Sample>, video: MediaFormat, audio: MediaFormat?): android.net.Uri {
+        return ClipStorage.write(this, "Replay") { descriptor ->
             val muxer = MediaMuxer(descriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             var reader: RandomAccessFile? = null
             var opened: java.io.File? = null

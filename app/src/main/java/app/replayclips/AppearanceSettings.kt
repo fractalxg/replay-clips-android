@@ -1,6 +1,7 @@
 package app.replayclips
 
 import android.animation.ValueAnimator
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -13,11 +14,14 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -25,7 +29,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 
 @Composable
-internal fun BlackHolePreview(options: CaptureOptions) {
+internal fun BlackHolePreview(options: CaptureOptions, latestClip: Uri?) {
+    val context = LocalContext.current.applicationContext
+    val previewSource by rememberUpdatedState(latestClip)
+    val previewFrames by rememberUpdatedState(options.orbitFrames)
     var icon by remember { mutableStateOf<FloatingSave.BlackHole?>(null) }
     var demonstration by remember { mutableIntStateOf(0) }
     var saved by remember { mutableStateOf(false) }
@@ -34,12 +41,15 @@ internal fun BlackHolePreview(options: CaptureOptions) {
         if (demonstration == 0) return@LaunchedEffect
         saved = false
         view.startSaving()
+        val animated = ValueAnimator.areAnimatorsEnabled()
+        val frames = if (previewFrames && animated) withContext(Dispatchers.IO) {
+            val thumbnails = previewSource?.let { OrbitFrames.read(context, it) }.orEmpty()
+            thumbnails.ifEmpty { OrbitFrames.samples() }
+        } else emptyList()
         delay(510)
-        view.finishSaving(saved = true)
-        val implosion = if (ValueAnimator.areAnimatorsEnabled()) FloatingSave.IMPLODE_MS else 0L
-        delay(implosion)
+        delay(view.finishSaving(saved = true, tiles = if (previewFrames) frames else emptyList()))
         saved = true
-        delay(FloatingSave.FEEDBACK_MS - implosion)
+        delay(FloatingSave.FEEDBACK_MS - if (animated) FloatingSave.IMPLODE_MS else 0L)
         saved = false
     }
 
@@ -79,6 +89,10 @@ private fun PreviewSaved(saved: Boolean) {
 internal fun AppearanceSettings(options: CaptureOptions, change: (CaptureOptions) -> Unit) {
     Surface(shape = panelCardShape) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Frames na animação", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Switch(checked = options.orbitFrames, onCheckedChange = { change(options.copy(orbitFrames = it)) })
+            }
             Text("Paleta do app", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (palette in AppPalette.entries) {

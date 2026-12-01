@@ -118,7 +118,7 @@ class MainActivity : ComponentActivity() {
                             item {
                                 Text("Aparência", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
                             }
-                            stickyHeader { BlackHolePreview(options) }
+                            stickyHeader { BlackHolePreview(options, clips.firstOrNull()?.uri) }
                             item { AppearanceSettings(options, saveOptions) }
                             item {
                                 Text("Captura", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.tertiary)

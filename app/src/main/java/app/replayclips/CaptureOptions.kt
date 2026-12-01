@@ -15,14 +15,15 @@ internal data class CaptureOptions(
     val overlay: Boolean = false,
     val appPalette: AppPalette = AppPalette.LAVANDA,
     val iconPalette: Palette = Palette.NEBULA,
-    val iconSizeDp: Int = 60
+    val iconSizeDp: Int = 60,
+    val orbitFrames: Boolean = true
 ) {
     fun store(context: Context) {
         preferences(context).edit()
             .putInt("seconds", seconds).putString("quality", quality.name)
             .putBoolean("audio", audio).putBoolean("overlay", overlay)
             .putString("appPalette", appPalette.name).putString("iconPalette", iconPalette.name)
-            .putInt("iconSizeDp", iconSizeDp).apply()
+            .putInt("iconSizeDp", iconSizeDp).putBoolean("orbitFrames", orbitFrames).apply()
     }
 
     companion object {
@@ -43,7 +44,8 @@ internal data class CaptureOptions(
                     "LARGE" -> 76
                     "EXTRA_LARGE" -> 92
                     else -> 60
-                }).coerceIn(MIN_ICON_DP, MAX_ICON_DP)
+                }).coerceIn(MIN_ICON_DP, MAX_ICON_DP),
+                orbitFrames = prefs.getBoolean("orbitFrames", true)
             )
         }
     }

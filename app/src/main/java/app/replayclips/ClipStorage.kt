@@ -2,6 +2,7 @@ package app.replayclips
 
 import android.content.ContentValues
 import android.content.Context
+import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import java.io.FileDescriptor
@@ -12,7 +13,7 @@ import java.util.Locale
 internal object ClipStorage {
     val path = Environment.DIRECTORY_MOVIES + "/ReplayClips/"
 
-    fun write(context: Context, prefix: String, writeFile: (FileDescriptor) -> Unit) {
+    fun write(context: Context, prefix: String, writeFile: (FileDescriptor) -> Unit): Uri {
         val resolver = context.contentResolver
         val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val label = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss-SSS", Locale.ROOT).format(Date())
@@ -29,6 +30,7 @@ internal object ClipStorage {
             values.clear()
             values.put(MediaStore.Video.Media.IS_PENDING, 0)
             check(resolver.update(uri, values, null, null) == 1)
+            return uri
         } catch (failure: Exception) {
             runCatching { resolver.delete(uri, null, null) }
             throw failure
