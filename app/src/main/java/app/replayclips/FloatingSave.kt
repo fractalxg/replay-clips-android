@@ -52,6 +52,7 @@ internal class FloatingSave(
         setOnClickListener { save() }
     }
     private var feedback: TextView? = null
+    private var ripple: GravityRipple? = null
     private val reveal = Runnable { showSavedLabel() }
 
     fun updateAppearance(palette: Palette, sizeDp: Int) {
@@ -72,6 +73,23 @@ internal class FloatingSave(
         button.removeCallbacks(reveal)
         clearFeedback()
         button.startSaving()
+    }
+
+    fun showGravityRipple(palette: Palette) {
+        if (!button.isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled()) return
+        clearGravityRipple()
+        val origin = IntArray(2)
+        button.getLocationOnScreen(origin)
+        val view = GravityRipple(context, origin[0] + button.width / 2f,
+            origin[1] + button.height / 2f, palette) { clearGravityRipple() }
+        windows.addView(view, GravityRipple.window())
+        ripple = view
+    }
+
+    private fun clearGravityRipple() {
+        val view = ripple ?: return
+        ripple = null
+        if (view.isAttachedToWindow) windows.removeViewImmediate(view)
     }
 
     fun finishSaving(saved: Boolean, frames: List<Bitmap> = emptyList()) {
@@ -124,7 +142,7 @@ internal class FloatingSave(
             layout.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, PixelFormat.TRANSLUCENT).apply {
             gravity = layout.gravity
             // Keep the feedback window below Android's touch-obscuring opacity threshold.
-            alpha = 0.75f
+            alpha = 0.68f
             x = (layout.x + (layout.width - width) / 2)
                 .coerceIn(0, (context.resources.displayMetrics.widthPixels - width).coerceAtLeast(0))
             y = (layout.y + (layout.height - height) / 2)
@@ -169,6 +187,7 @@ internal class FloatingSave(
     }
 
     fun close() {
+        clearGravityRipple()
         button.removeCallbacks(reveal)
         clearFeedback()
         if (button.isAttachedToWindow) windows.removeViewImmediate(button)

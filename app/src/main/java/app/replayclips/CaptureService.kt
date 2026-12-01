@@ -220,9 +220,14 @@ class CaptureService : Service() {
         val snapshot = buffer.snapshot(audio != null)
         if (snapshot.isEmpty()) return waitForVideo()
         saving = true
+        val options = CaptureOptions.read(this)
         runCatching { feedbackOverlay?.startSaving() }
+        if (fromOverlay && options.gravityRipple) {
+            runCatching { feedbackOverlay?.showGravityRipple(options.iconPalette) }
+                .onFailure { Log.w(TAG, "Ondulação indisponível", it) }
+        }
         update("Salvando clipe…")
-        val includeFrames = feedbackOverlay != null && CaptureOptions.read(this).orbitFrames &&
+        val includeFrames = feedbackOverlay != null && options.orbitFrames &&
             android.animation.ValueAnimator.areAnimatorsEnabled()
         writer.execute {
             val result = runCatching { export(snapshot, video, audio) }

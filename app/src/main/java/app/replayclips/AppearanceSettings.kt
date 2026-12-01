@@ -93,6 +93,10 @@ internal fun AppearanceSettings(options: CaptureOptions, change: (CaptureOptions
                 Text("Frames na animação", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 Switch(checked = options.orbitFrames, onCheckedChange = { change(options.copy(orbitFrames = it)) })
             }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Ondulação gravitacional", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Switch(checked = options.gravityRipple, onCheckedChange = { change(options.copy(gravityRipple = it)) })
+            }
             Text("Paleta do app", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (palette in AppPalette.entries) {
