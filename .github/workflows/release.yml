@@ -24,7 +24,7 @@ jobs:
       - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"'
       - name: Compilar e verificar APK
         run: |
-          gradle --no-daemon :app:lintDebug :app:assembleDebug -PreleaseVersion="${GITHUB_REF_NAME#v}"
+          gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug -PreleaseVersion="${GITHUB_REF_NAME#v}"
           cp app/build/outputs/apk/debug/app-debug.apk ReplayClips.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify ReplayClips.apk
       - name: Publicar

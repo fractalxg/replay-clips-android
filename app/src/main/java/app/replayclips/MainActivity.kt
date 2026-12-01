@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
             var exporting by remember { mutableStateOf(false) }
             var showConfig by remember { mutableStateOf(false) }
             val scope = rememberCoroutineScope()
+            val overlayAllowed = remember(refresh) { Settings.canDrawOverlays(this) }
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFFC9FF72), background = Color(0xFF111510), surface = Color(0xFF1C221B)
             )) {
@@ -119,7 +120,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         if (showConfig && !status.active) item {
-                            CaptureSettings(options, Settings.canDrawOverlays(this@MainActivity), change = {
+                            CaptureSettings(options, overlayAllowed, change = {
                                 options = it
                                 it.store(this@MainActivity)
                             }, authorize = { openOverlaySettings() })
