@@ -12,10 +12,12 @@ import java.nio.ByteBuffer
 class CaptureRegressionTest {
     @get:Rule val files = TemporaryFolder()
 
-    @Test fun keepsOnlyTheIntervalsOutsideDisjointAndOverlappingCuts() {
-        val cuts = listOf(Cut(6000, 7000), Cut(2000, 4000), Cut(3000, 5000), Cut(9000, 12_000))
-        assertEquals(listOf(Cut(0, 2000), Cut(5000, 6000), Cut(7000, 9000)), remaining(10_000, cuts))
-        assertTrue(remaining(10_000, listOf(Cut(0, 10_000))).isEmpty())
+    @Test fun keepsSelectedIntervalsInOrderAndMergesOverlaps() {
+        val selections = listOf(Cut(6000, 7000), Cut(2000, 4000), Cut(3000, 5000), Cut(9000, 12_000))
+        assertEquals(listOf(Cut(2000, 5000), Cut(6000, 7000), Cut(9000, 10_000)),
+            selectedPortions(10_000, selections))
+        assertTrue(selectedPortions(10_000, emptyList()).isEmpty())
+        assertEquals(listOf(Cut(0, 10_000)), selectedPortions(10_000, listOf(Cut(0, 5000), Cut(5000, 10_000))))
     }
 
     @Test fun startsOnAKeyframeAndPreservesFilesDuringExport() {

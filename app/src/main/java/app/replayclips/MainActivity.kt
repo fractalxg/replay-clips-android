@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingDelete = savedInstanceState?.getString("pendingDelete")?.let(Uri::parse)
+        pendingReplacement = savedInstanceState?.getBoolean("pendingReplacement") ?: false
         enableEdgeToEdge()
         setContent {
             val status by CaptureService.status.collectAsState()
@@ -199,6 +200,7 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString("pendingDelete", pendingDelete?.toString())
+        outState.putBoolean("pendingReplacement", pendingReplacement)
     }
 
     private fun begin(options: CaptureOptions) {
@@ -265,6 +267,7 @@ class MainActivity : ComponentActivity() {
                     (failure as RecoverableSecurityException).userAction.actionIntent
                 }
                 pendingReplacement = replacement
+                deleteConsent.launch(IntentSenderRequest.Builder(request.intentSender).build())
             }.onFailure {
                 pendingDelete = null
                 pendingReplacement = false

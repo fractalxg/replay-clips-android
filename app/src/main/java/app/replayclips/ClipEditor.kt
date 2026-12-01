@@ -45,7 +45,8 @@ internal fun ClipEditor(clip: Clip, exporting: Boolean, close: () -> Unit, expor
     var cuts by remember(clip.uri) { mutableStateOf(emptyList<Cut>()) }
     var player by remember(clip.uri) { mutableStateOf<VideoView?>(null) }
     val kept = selectedPortions(total, cuts)
-    var confirmReplace by remember(clip.uri) { mutableStateOf(false) } = { if (!exporting) close() }) {
+    var confirmReplace by remember(clip.uri) { mutableStateOf(false) }
+    Dialog(onDismissRequest = { if (!exporting) close() }) {
         Surface(shape = MaterialTheme.shapes.large) {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -89,6 +90,7 @@ internal fun ClipEditor(clip: Clip, exporting: Boolean, close: () -> Unit, expor
                     ) { Text("Manter trecho") }
                 }
                 if (cuts.isNotEmpty()) Text("Trechos selecionados", style = MaterialTheme.typography.titleSmall)
+                for (cut in cuts) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("${clipTime(cut.start)}–${clipTime(cut.end)}", Modifier.padding(top = 12.dp))
                         TextButton(onClick = { cuts = cuts - cut }, enabled = !exporting) { Text("Desfazer") }
