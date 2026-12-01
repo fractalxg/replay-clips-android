@@ -25,7 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -89,92 +89,93 @@ class MainActivity : ComponentActivity() {
             var editing by remember { mutableStateOf<Clip?>(null) }
             var deleting by remember { mutableStateOf<Clip?>(null) }
             var exporting by remember { mutableStateOf(false) }
-            var showConfig by remember { mutableStateOf(false) }
+            var settingsTab by rememberSaveable { mutableStateOf(false) }
             var explainAppCapture by remember { mutableStateOf(false) }
             val scope = rememberCoroutineScope()
             val overlayAllowed = remember(refresh) { Settings.canDrawOverlays(this) }
-            MaterialTheme(colorScheme = darkColorScheme(
-                primary = Color(0xFFD9A8FF),
-                onPrimary = Color(0xFF2D074A),
-                primaryContainer = Color(0xFF502284),
-                onPrimaryContainer = Color(0xFFF9E9FF),
-                secondary = Color(0xFFFF85D0),
-                secondaryContainer = Color(0xFF68204F),
-                onSecondaryContainer = Color(0xFFFFE4F5),
-                tertiary = Color(0xFF59F4F5),
-                background = Color(0xFF100B20),
-                surface = Color(0xFF1C1331),
-                surfaceVariant = Color(0xFF35234D),
-                onSurface = Color(0xFFF9F0FF),
-                onSurfaceVariant = Color(0xFFE5D6F0),
-                outline = Color(0xFFAB83C5)
-            )) {
-                Scaffold { padding ->
+            val saveOptions: (CaptureOptions) -> Unit = { next ->
+                options = next
+                next.store(this@MainActivity)
+            }
+            MaterialTheme(colorScheme = options.appPalette.appColors()) {
+                Scaffold(
+                    topBar = {
+                        Surface(Modifier.statusBarsPadding()) {
+                            TabRow(selectedTabIndex = if (settingsTab) 1 else 0) {
+                                Tab(selected = !settingsTab, onClick = { settingsTab = false }, text = { Text("Clipes") })
+                                Tab(selected = settingsTab, onClick = { settingsTab = true }, text = { Text("Opções") })
+                            }
+                        }
+                    }
+                ) { padding ->
                     LazyColumn(
                         modifier = Modifier.fillMaxSize().padding(padding),
                         contentPadding = PaddingValues(20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        item {
-                            Text("Replay Clips", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
-                            Text("${options.seconds} s • ${options.quality.label}")
-                        }
-                        item {
-                            Card {
-                                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(status.message, style = MaterialTheme.typography.titleMedium)
-                                    if (status.active) {
-                                        Button(onClick = { command(CaptureService.SAVE) }, enabled = !status.saving) {
-                                            Text("Salvar clipe")
-                                        }
-                                        OutlinedButton(onClick = { command(CaptureService.STOP) }) {
-                                            Text("Parar captura")
-                                        }
-                                    } else {
-                                        Button(onClick = { begin(options, withOverlay = false) }, enabled = !status.saving) {
-                                            Text("Iniciar captura")
-                                        }
-                                        if (Build.VERSION.SDK_INT >= 34 && options.overlay && overlayAllowed) {
-                                            OutlinedButton(onClick = { explainAppCapture = true }, enabled = !status.saving) {
-                                                Text("Iniciar com botão flutuante")
+                        if (settingsTab) {
+                            item {
+                                Text("Aparência", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                            }
+                            item { AppearanceSettings(options, saveOptions) }
+                            item {
+                                Text("Captura", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.tertiary)
+                                if (status.active) Text("A cor e o tamanho do botão serão aplicados na próxima captura.")
+                            }
+                            item { CaptureSettings(options, overlayAllowed, saveOptions, ::openOverlaySettings) }
+                        } else {
+                            item {
+                                Text("Replay Clips", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
+                                Text("${options.seconds} s • ${options.quality.label}")
+                            }
+                            item {
+                                Card {
+                                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(status.message, style = MaterialTheme.typography.titleMedium)
+                                        if (status.active) {
+                                            Button(onClick = { command(CaptureService.SAVE) }, enabled = !status.saving) {
+                                                Text("Salvar clipe")
+                                            }
+                                            OutlinedButton(onClick = { command(CaptureService.STOP) }) {
+                                                Text("Parar captura")
+                                            }
+                                        } else {
+                                            Button(onClick = { begin(options, withOverlay = false) }, enabled = !status.saving) {
+                                                Text("Iniciar captura")
+                                            }
+                                            if (Build.VERSION.SDK_INT >= 34 && options.overlay && overlayAllowed) {
+                                                OutlinedButton(onClick = { explainAppCapture = true }, enabled = !status.saving) {
+                                                    Text("Iniciar com botão flutuante")
+                                                }
                                             }
                                         }
-                                        OutlinedButton(onClick = { showConfig = !showConfig }, enabled = !status.saving) {
-                                            Text(if (showConfig) "Fechar configurações" else "Configurações")
+                                    }
+                                }
+                            }
+                            item { Text("Clipes salvos", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.tertiary) }
+                            if (clips.isEmpty()) item { Text("Os clipes aparecem aqui e na galeria.") }
+                            items(clips, key = { it.uri.toString() }) { clip ->
+                                OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                        Text(clip.name, style = MaterialTheme.typography.titleSmall)
+                                        val size = String.format(Locale.forLanguageTag("pt-BR"), "%.2f MB", clip.bytes / 1_000_000.0)
+                                        Text("$size • ${clipTime(clip.duration)} • ${DateFormat.format("dd/MM/yy HH:mm", clip.dateMillis)}")
+                                        Row {
+                                            TextButton(onClick = { play(clip.uri) }) { Text("Reproduzir") }
+                                            TextButton(onClick = { editing = clip }, enabled = clip.duration > 0) { Text("Editar") }
+                                            TextButton(onClick = { deleting = clip }) { Text("Excluir") }
                                         }
                                     }
                                 }
                             }
-                        }
-                        if (showConfig && !status.active) item {
-                            CaptureSettings(options, overlayAllowed, change = {
-                                options = it
-                                it.store(this@MainActivity)
-                            }, authorize = { openOverlaySettings() })
-                        }
-                        item { Text("Clipes salvos", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.tertiary) }
-                        if (clips.isEmpty()) item { Text("Os clipes aparecem aqui e na galeria.") }
-                        items(clips, key = { it.uri.toString() }) { clip ->
-                            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                                    Text(clip.name, style = MaterialTheme.typography.titleSmall)
-                                    val size = String.format(Locale.forLanguageTag("pt-BR"), "%.2f MB", clip.bytes / 1_000_000.0)
-                                    Text("$size • ${clipTime(clip.duration)} • ${DateFormat.format("dd/MM/yy HH:mm", clip.dateMillis)}")
-                                    Row {
-                                        TextButton(onClick = { play(clip.uri) }) { Text("Reproduzir") }
-                                        TextButton(onClick = { editing = clip }, enabled = clip.duration > 0) { Text("Editar") }
-                                        TextButton(onClick = { deleting = clip }) { Text("Excluir") }
-                                    }
+                            item {
+                                val galleryPermissionGranted = refresh.let {
+                                    galleryPermissions().any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
                                 }
-                            }
-                        }
-                        item {
-                            val galleryPermissionGranted = refresh.let {
-                                galleryPermissions().any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
-                            }
-                            if (!galleryPermissionGranted) {
-                                TextButton(onClick = { galleryAccess.launch(galleryPermissions()) }) {
-                                    Text("Localizar clipes de uma instalação anterior")
+                                if (!galleryPermissionGranted) {
+                                    TextButton(onClick = { galleryAccess.launch(galleryPermissions()) }) {
+                                        Text("Localizar clipes de uma instalação anterior")
+                                    }
                                 }
                             }
                         }

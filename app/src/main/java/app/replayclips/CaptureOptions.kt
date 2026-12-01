@@ -12,21 +12,30 @@ data class CaptureOptions(
     val seconds: Int = 30,
     val quality: VideoQuality = VideoQuality.MEDIUM,
     val audio: Boolean = true,
-    val overlay: Boolean = false
+    val overlay: Boolean = false,
+    val appPalette: Palette = Palette.NEBULA,
+    val iconPalette: Palette = Palette.NEBULA,
+    val iconSize: FloatingSize = FloatingSize.MEDIUM
 ) {
     fun store(context: Context) {
         context.getSharedPreferences("capture", Context.MODE_PRIVATE).edit()
             .putInt("seconds", seconds).putString("quality", quality.name)
-            .putBoolean("audio", audio).putBoolean("overlay", overlay).apply()
+            .putBoolean("audio", audio).putBoolean("overlay", overlay)
+            .putString("appPalette", appPalette.name).putString("iconPalette", iconPalette.name)
+            .putString("iconSize", iconSize.name).apply()
     }
 
     companion object {
         fun read(context: Context): CaptureOptions {
             val prefs = context.getSharedPreferences("capture", Context.MODE_PRIVATE)
             return CaptureOptions(
-                prefs.getInt("seconds", 30).coerceIn(5, 180),
-                VideoQuality.entries.firstOrNull { it.name == prefs.getString("quality", null) } ?: VideoQuality.MEDIUM,
-                prefs.getBoolean("audio", true), prefs.getBoolean("overlay", false)
+                seconds = prefs.getInt("seconds", 30).coerceIn(5, 180),
+                quality = VideoQuality.entries.firstOrNull { it.name == prefs.getString("quality", null) } ?: VideoQuality.MEDIUM,
+                audio = prefs.getBoolean("audio", true),
+                overlay = prefs.getBoolean("overlay", false),
+                appPalette = Palette.entries.firstOrNull { it.name == prefs.getString("appPalette", null) } ?: Palette.NEBULA,
+                iconPalette = Palette.entries.firstOrNull { it.name == prefs.getString("iconPalette", null) } ?: Palette.NEBULA,
+                iconSize = FloatingSize.entries.firstOrNull { it.name == prefs.getString("iconSize", null) } ?: FloatingSize.MEDIUM
             )
         }
     }

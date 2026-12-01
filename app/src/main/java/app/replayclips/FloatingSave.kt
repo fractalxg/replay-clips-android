@@ -25,14 +25,19 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-internal class FloatingSave(private val context: Context, save: () -> Unit) {
+internal class FloatingSave(
+    private val context: Context,
+    palette: Palette,
+    size: FloatingSize,
+    save: () -> Unit
+) {
     private val windows = context.getSystemService(WindowManager::class.java)
     private val density = context.resources.displayMetrics.density
     private fun dp(value: Int) = (value * density).roundToInt()
 
     @SuppressLint("RtlHardcoded")
     private val layout = WindowManager.LayoutParams(
-        dp(60), dp(60), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        dp(size.dp), dp(size.dp), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_SECURE,
         PixelFormat.TRANSLUCENT
     ).apply {
@@ -40,15 +45,25 @@ internal class FloatingSave(private val context: Context, save: () -> Unit) {
         x = dp(16)
         y = dp(72)
     }
-    private val button = BlackHole(context).apply {
+    private val button = BlackHole(context, palette).apply {
         contentDescription = "Salvar clipe"
         isFocusable = true
-        setOnClickListener {
-            pulse()
-            save()
-        }
+        setOnClickListener { save() }
     }
     private var feedback: TextView? = null
+    private val reveal = Runnable { showSavedLabel() }
+
+    fun startSaving() {
+        button.removeCallbacks(reveal)
+        clearFeedback()
+        button.startSaving()
+    }
+
+    fun finishSaving(saved: Boolean) {
+        if (!button.isAttachedToWindow) return
+        button.finishSaving(saved)
+        if (saved) button.postDelayed(reveal, if (ValueAnimator.areAnimatorsEnabled()) IMPLODE_MS else 0L)
+    }
 
     @SuppressLint("ClickableViewAccessibility")
     fun show() {
@@ -85,7 +100,7 @@ internal class FloatingSave(private val context: Context, save: () -> Unit) {
         windows.addView(button, layout)
     }
 
-    fun showSaved() {
+    private fun showSavedLabel() {
         if (!button.isAttachedToWindow) return
         clearFeedback()
         val width = dp(144)
@@ -97,15 +112,16 @@ internal class FloatingSave(private val context: Context, save: () -> Unit) {
             alpha = 0.75f
             x = (layout.x + (layout.width - width) / 2)
                 .coerceIn(0, (context.resources.displayMetrics.widthPixels - width).coerceAtLeast(0))
-            y = if (layout.y >= height) layout.y - height else layout.y + layout.height
+            y = (layout.y + (layout.height - height) / 2)
+                .coerceIn(0, (context.resources.displayMetrics.heightPixels - height).coerceAtLeast(0))
         }
         val label = TextView(context).apply {
             text = "CLIPE SALVO!"
             gravity = Gravity.CENTER
             textSize = 18f
             setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD_ITALIC))
-            setTextColor(0xFFFFEE72.toInt())
-            setShadowLayer(dp(4).toFloat(), 0f, dp(2).toFloat(), Color.BLACK)
+            setTextColor(0xFFFFF6A6.toInt())
+            setShadowLayer(dp(5).toFloat(), 0f, dp(1).toFloat(), 0xFFFFAB00.toInt())
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         if (runCatching { windows.addView(label, labels) }.isFailure) return
@@ -113,13 +129,13 @@ internal class FloatingSave(private val context: Context, save: () -> Unit) {
         if (ValueAnimator.areAnimatorsEnabled()) {
             label.scaleX = 0.65f
             label.scaleY = 0.65f
-            label.animate().scaleX(1.14f).scaleY(1.14f).translationY(-dp(6).toFloat()).setDuration(130)
+            label.animate().scaleX(1.22f).scaleY(1.22f).setDuration(130)
                 .withEndAction {
                     if (feedback === label) {
-                        label.animate().scaleX(1f).scaleY(1f).translationY(-dp(13).toFloat())
+                        label.animate().scaleX(1f).scaleY(1f)
                             .setDuration(150).withEndAction {
                                 if (feedback === label) {
-                                    label.animate().alpha(0f).translationY(-dp(23).toFloat()).setStartDelay(420)
+                                    label.animate().alpha(0f).translationY(-dp(6).toFloat()).setStartDelay(290)
                                         .setDuration(260).withEndAction { if (feedback === label) clearFeedback() }.start()
                                 }
                             }.start()
@@ -138,22 +154,33 @@ internal class FloatingSave(private val context: Context, save: () -> Unit) {
     }
 
     fun close() {
+        button.removeCallbacks(reveal)
         clearFeedback()
         if (button.isAttachedToWindow) windows.removeViewImmediate(button)
     }
 
-    private class BlackHole(context: Context) : View(context) {
+    private class BlackHole(context: Context, private val palette: Palette) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val orbit = RectF()
         private val glow = RadialGradient(0f, 0f, 24f,
-            intArrayOf(Color.TRANSPARENT, 0xD48B42FF.toInt(), 0x003218A7),
+            intArrayOf(Color.TRANSPARENT, palette.base.toInt(), Color.TRANSPARENT),
             floatArrayOf(0.24f, 0.58f, 1f), Shader.TileMode.CLAMP)
-        private val start = SystemClock.uptimeMillis()
-        private var clickedAt = Long.MIN_VALUE
+        private var angle = 0f
+        private var lastFrame = SystemClock.uptimeMillis()
+        private var savingSince: Long? = null
+        private var savedAt: Long? = null
 
-        fun pulse() {
-            clickedAt = SystemClock.uptimeMillis()
+        fun startSaving() {
+            savedAt = null
+            savingSince = SystemClock.uptimeMillis()
             invalidate()
+        }
+
+        fun finishSaving(saved: Boolean) {
+            savingSince = null
+            savedAt = if (saved) SystemClock.uptimeMillis() else null
+            invalidate()
+            if (saved && !ValueAnimator.areAnimatorsEnabled()) postInvalidateDelayed(FEEDBACK_MS)
         }
 
         override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
@@ -165,14 +192,32 @@ internal class FloatingSave(private val context: Context, save: () -> Unit) {
             super.onDraw(canvas)
             val animated = ValueAnimator.areAnimatorsEnabled()
             val now = SystemClock.uptimeMillis()
-            val turn = if (animated) (now - start) % 4500 / 4500f else 0.2f
-            val age = if (clickedAt == Long.MIN_VALUE) 1000L else now - clickedAt
-            val scale = if (animated) when {
-                age < 105 -> 1f + 0.23f * age / 105f
-                age < 255 -> 1.23f - 0.33f * (age - 105) / 150f
-                age < 400 -> 0.90f + 0.10f * (age - 255) / 145f
+            val savingAge = savingSince?.let { now - it }
+            val successAge = savedAt?.let { now - it }?.takeIf { it < FEEDBACK_MS }
+            val delta = (now - lastFrame).coerceIn(0L, 50L)
+            lastFrame = now
+            if (animated) {
+                val speed = when {
+                    successAge != null -> 0.65f
+                    savingAge != null -> 0.49f
+                    else -> 0.08f
+                }
+                angle = (angle + delta * speed) % 360f
+            }
+            if (animated && isShown) postInvalidateOnAnimation()
+            if (successAge != null && (!animated || successAge >= IMPLODE_MS)) return
+
+            val scale = when {
+                !animated -> 1f
+                successAge != null -> {
+                    val remaining = 1f - successAge.toFloat() / IMPLODE_MS
+                    1.14f * remaining * remaining
+                }
+                savingAge != null && savingAge < 100 -> 1f + 0.23f * savingAge / 100f
+                savingAge != null && savingAge < 240 -> 1.23f - 0.13f * (savingAge - 100) / 140f
+                savingAge != null -> 1.10f
                 else -> 1f
-            } else 1f
+            }
 
             canvas.save()
             canvas.translate(width / 2f, height / 2f)
@@ -184,22 +229,22 @@ internal class FloatingSave(private val context: Context, save: () -> Unit) {
             paint.shader = null
 
             canvas.save()
-            canvas.rotate(-23f + 10f * sin(turn * 2f * PI.toFloat()))
+            canvas.rotate(27f + 5f * sin(angle * PI.toFloat() / 180f))
             orbit.set(-22f, -9f, 22f, 9f)
-            val angle = turn * 360f
+            val orbitAngle = if (animated) angle else 80f
             paint.style = Paint.Style.STROKE
             paint.strokeCap = Paint.Cap.ROUND
             paint.strokeWidth = 3f
-            paint.color = 0xFF8252FE.toInt()
+            paint.color = palette.base.toInt()
             canvas.drawOval(orbit, paint)
-            paint.color = 0xFFFC54C8.toInt()
-            canvas.drawArc(orbit, angle, 90f, false, paint)
-            paint.color = 0xFF69F9FF.toInt()
-            canvas.drawArc(orbit, angle + 160f, 62f, false, paint)
+            paint.color = palette.accent.toInt()
+            canvas.drawArc(orbit, orbitAngle, 90f, false, paint)
+            paint.color = palette.highlight.toInt()
+            canvas.drawArc(orbit, orbitAngle + 160f, 62f, false, paint)
             paint.style = Paint.Style.FILL
             for (index in 0..2) {
-                val position = angle * PI.toFloat() / 180f + index * 2.1f
-                paint.color = if (index == 1) 0xFFF6A7FF.toInt() else 0xFFFFEEAE.toInt()
+                val position = orbitAngle * PI.toFloat() / 180f + index * 2.1f
+                paint.color = if (index == 1) palette.accent.toInt() else palette.highlight.toInt()
                 canvas.drawCircle(23f * cos(position), 11f * sin(position), 1.25f, paint)
             }
             canvas.restore()
@@ -208,11 +253,15 @@ internal class FloatingSave(private val context: Context, save: () -> Unit) {
             canvas.drawCircle(0f, 0f, 10f, paint)
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 1.5f
-            paint.color = 0xFFFF9EEA.toInt()
+            paint.color = palette.accent.toInt()
             orbit.set(-10.4f, -10.4f, 10.4f, 10.4f)
-            canvas.drawArc(orbit, angle - 100f, 145f, false, paint)
+            canvas.drawArc(orbit, orbitAngle - 100f, 145f, false, paint)
             canvas.restore()
-            if (animated && isShown) postInvalidateOnAnimation()
         }
+    }
+
+    private companion object {
+        const val IMPLODE_MS = 180L
+        const val FEEDBACK_MS = 1030L
     }
 }

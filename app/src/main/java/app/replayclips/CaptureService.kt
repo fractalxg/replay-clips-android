@@ -123,7 +123,7 @@ class CaptureService : Service() {
                 intent.getBooleanExtra(SESSION_OVERLAY, false) && Settings.canDrawOverlays(this)
             ) {
                 runCatching {
-                    val view = FloatingSave(this) { if (recording && !saving) save() }
+                    val view = FloatingSave(this, options.iconPalette, options.iconSize) { if (recording && !saving) save() }
                     overlay = view
                     view.show()
                 }.onFailure { Log.w(TAG, "Sobreposição indisponível", it) }
@@ -205,6 +205,7 @@ class CaptureService : Service() {
         val snapshot = buffer.snapshot(audio != null)
         if (snapshot.isEmpty()) return waitForVideo()
         saving = true
+        runCatching { feedbackOverlay?.startSaving() }
         update("Salvando clipe…")
         writer.execute {
             val result = runCatching { export(snapshot, video, audio) }
@@ -213,8 +214,9 @@ class CaptureService : Service() {
                 saving = false
                 if (result.isSuccess) {
                     clipCount.value++
-                    runCatching { feedbackOverlay?.showSaved() }
+                    runCatching { feedbackOverlay?.finishSaving(saved = true) }
                 } else {
+                    runCatching { feedbackOverlay?.finishSaving(saved = false) }
                     Log.e(TAG, "Falha ao exportar clipe", result.exceptionOrNull())
                 }
                 val message = if (result.isSuccess) "Clipe salvo na galeria" else "Não foi possível salvar o clipe."
