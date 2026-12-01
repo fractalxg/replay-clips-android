@@ -3,7 +3,7 @@ package app.replayclips
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
-import android.widget.VideoView
+import android.view.SurfaceView
 import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -11,11 +11,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
@@ -35,6 +39,14 @@ internal data class Clip(val uri: Uri, val name: String, val dateMillis: Long, v
 internal fun clipTime(ms: Long): String =
     String.format(Locale.ROOT, "%d:%04.1f", ms / 60_000, (ms % 60_000) / 1_000.0)
 
+private fun Clip.mediaItem(portion: Cut): MediaItem =
+    MediaItem.Builder().setUri(uri)
+        .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder()
+            .setStartPositionMs(portion.start).apply {
+                if (portion.end < duration) setEndPositionMs(portion.end)
+            }.build()).build()
+
+@OptIn(UnstableApi::class)
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ClipEditor(clip: Clip, exporting: Boolean, close: () -> Unit, export: (List<Cut>, Boolean) -> Unit) {
@@ -43,7 +55,41 @@ internal fun ClipEditor(clip: Clip, exporting: Boolean, close: () -> Unit, expor
         mutableStateOf(0f..minOf(3000f, total.toFloat()))
     }
     var cuts by remember(clip.uri) { mutableStateOf(emptyList<Cut>()) }
-    var player by remember(clip.uri) { mutableStateOf<VideoView?>(null) }
+    val context = LocalContext.current
+    val player = remember(clip.uri) { ExoPlayer.Builder(context).build() }
+    var playingPreview by remember(clip.uri) { mutableStateOf(false) }
+    var previewFailed by remember(clip.uri) { mutableStateOf(false) }
+    val interval = Cut(selected.start.roundToLong(), selected.endInclusive.roundToLong())
+    fun stopPreview() {
+        player.pause()
+        playingPreview = false
+    }
+    fun preparePreview(play: Boolean) {
+        if (interval.end <= interval.start) return
+        previewFailed = false
+        player.setMediaItem(clip.mediaItem(interval))
+        player.playWhenReady = play
+        playingPreview = play
+        player.prepare()
+    }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) stopPreview()
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                stopPreview()
+                previewFailed = true
+            }
+        }
+        player.addListener(listener)
+        preparePreview(play = false)
+        onDispose {
+            player.removeListener(listener)
+            player.release()
+        }
+    }
     val kept = selectedPortions(total, cuts)
     var confirmReplace by remember(clip.uri) { mutableStateOf(false) }
     Dialog(onDismissRequest = { if (!exporting) close() }) {
@@ -54,41 +100,34 @@ internal fun ClipEditor(clip: Clip, exporting: Boolean, close: () -> Unit, expor
             ) {
                 Text("Editar clipe", style = MaterialTheme.typography.titleLarge)
                 AndroidView(
-                    factory = { context ->
-                        VideoView(context).apply {
-                            setVideoURI(clip.uri)
-                            setOnPreparedListener { seekTo(1) }
-                            player = this
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9),
-                    onReset = null,
-                    onRelease = { it.stopPlayback() },
-                    update = {}
+                    factory = { viewContext -> SurfaceView(viewContext).also(player::setVideoSurfaceView) },
+                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9)
                 )
                 Text("Trecho para manter • ${clipTime(selected.start.roundToLong())}–${clipTime(selected.endInclusive.roundToLong())}")
                 RangeSlider(
-                    value = selected, onValueChange = { selected = it },
+                    value = selected,
+                    onValueChange = {
+                        stopPreview()
+                        selected = it
+                    },
                     valueRange = 0f..total.toFloat(), enabled = !exporting,
-                    onValueChangeFinished = {
-                        player?.pause()
-                        player?.seekTo(selected.start.toInt())
-                    }
+                    onValueChangeFinished = { preparePreview(play = false) }
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
-                        onClick = { player?.apply { if (isPlaying) pause() else start() } },
-                        enabled = !exporting
-                    ) { Text("Prévia") }
+                        onClick = { if (playingPreview) stopPreview() else preparePreview(play = true) },
+                        enabled = !exporting && interval.end > interval.start
+                    ) { Text(if (playingPreview) "Parar prévia" else "Prévia do trecho") }
                     OutlinedButton(
                         onClick = {
-                            player?.pause()
-                            cuts = (cuts + Cut(selected.start.roundToLong(), selected.endInclusive.roundToLong()))
+                            stopPreview()
+                            cuts = (cuts + interval)
                                 .distinct().sortedBy { it.start }
                         },
                         enabled = !exporting && selected.endInclusive - selected.start >= 100
                     ) { Text("Manter trecho") }
                 }
+                if (previewFailed) Text("Não foi possível reproduzir a prévia.")
                 if (cuts.isNotEmpty()) Text("Trechos selecionados", style = MaterialTheme.typography.titleSmall)
                 for (cut in cuts) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -105,12 +144,18 @@ internal fun ClipEditor(clip: Clip, exporting: Boolean, close: () -> Unit, expor
                     Text("Marque ao menos um trecho para manter.")
                 }
                 Button(
-                    onClick = { player?.pause(); export(kept, false) },
+                    onClick = {
+                        stopPreview()
+                        export(kept, false)
+                    },
                     enabled = !exporting && kept.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Salvar como cópia") }
                 OutlinedButton(
-                    onClick = { player?.pause(); confirmReplace = true },
+                    onClick = {
+                        stopPreview()
+                        confirmReplace = true
+                    },
                     enabled = !exporting && kept.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Substituir original") }
@@ -139,13 +184,7 @@ internal suspend fun exportEdit(context: Context, clip: Clip, portions: List<Cut
     val file = File(directory, "edit.mp4")
     try {
         val items = portions.map { segment ->
-            EditedMediaItem.Builder(
-                MediaItem.Builder().setUri(clip.uri)
-                    .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder()
-                        .setStartPositionMs(segment.start).apply {
-                            if (segment.end < clip.duration) setEndPositionMs(segment.end)
-                        }.build()).build()
-            ).build()
+            EditedMediaItem.Builder(clip.mediaItem(segment)).build()
         }
         suspendCancellableCoroutine { result ->
             val transformer = Transformer.Builder(context).addListener(object : Transformer.Listener {
