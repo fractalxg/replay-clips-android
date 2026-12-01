@@ -231,7 +231,12 @@ class CaptureService : Service() {
 
     private fun update(message: String) {
         currentStatus.value = Status(message, recording, saving)
-        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(message))
+        if (Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(message))
+        }
     }
 
     private fun finish(message: String) {
