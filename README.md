@@ -1,31 +1,40 @@
 # Replay Clips
 
-App Android para guardar até os últimos 30 segundos de uma jogada em Fortnite no próprio telefone. Requer Android 10 ou superior. Usa Kotlin, Gradle e Jetpack Compose.
+App Android para salvar os últimos segundos de uma partida. Requer Android 10 ou superior. Usa Kotlin, Gradle, Jetpack Compose, MediaProjection e Media3.
 
-## Uso
+## Capturar uma jogada
 
-1. Abra o Replay Clips, toque em **Iniciar captura** e autorize a captura de tela pelo Android. Permita notificações para salvar durante o jogo.
-2. Abra Fortnite em modo paisagem. Quando fizer uma jogada, abra a central de notificações e toque em **Salvar clipe**.
-3. Encontre o MP4 em **Clipes salvos** ou no álbum **ReplayClips** da galeria. Use **Parar** para encerrar a captura.
+1. Em **Configurações**, escolha de 5 segundos a 3 minutos e selecione a qualidade desejada. A duração padrão é 30 segundos.
+2. Para gravar o som do jogo, deixe **Áudio interno do jogo** ativado e permita a gravação de áudio quando o Android solicitar. A faixa AAC recebe o áudio de reprodução que os apps permitem compartilhar.
+3. Para usar o botão sobre o jogo, ative **Botão flutuante** e autorize a sobreposição nas configurações do Android.
+4. Toque em **Iniciar captura**, autorize a captura e abra o jogo em paisagem. Escolha a tela inteira no seletor do Android se precisar ver o botão na captura de tela. Toque em **Salvar** no botão flutuante ou em **Salvar clipe** na notificação.
 
-A captura é manual, em paisagem, com vídeo H.264 de 960 × 540 sem áudio. A duração disponível depende de quanto tempo já foi capturado e do quadro-chave mais próximo. O histórico temporário fica em memória. O app salva no dispositivo apenas os clipes solicitados.
+| Qualidade | Resolução | FPS alvo | Bitrate alvo de vídeo |
+| --- | --- | --- | --- |
+| Mínima | 480p, 848 × 480 | 30 | 1,5 Mb/s |
+| Padrão | 720p, 1280 × 720 | 30 | 4 Mb/s |
+| Máxima | 1080p, 1920 × 1080 | 30 | 8 Mb/s |
+
+A captura usa H.264. A disponibilidade de cada perfil depende do codificador do dispositivo. Em 1080p, três minutos de histórico ocupam cerca de 183 MB no bitrate alvo com áudio, além do arquivo final quando você salva. O buffer temporário fica no cache local e usa quadros-chave para iniciar cada clipe.
+
+## Clipes salvos
+
+A lista mostra tamanho em MB, duração e data. Use **Editar**, selecione um intervalo e toque em **Marcar corte**. Repita para remover outros intervalos. **Salvar cópia** exporta os trechos restantes em um novo MP4, incluindo o áudio quando disponível. **Excluir** remove o clipe selecionado do app e da galeria depois da confirmação.
 
 ## Baixar e publicar
 
-Baixe **ReplayClips.apk** em [Releases](https://github.com/fractalxg/replay-clips-android/releases). O repositório é privado. Entre no GitHub com uma conta que tenha acesso.
+Baixe **ReplayClips.apk** em [Releases](https://github.com/fractalxg/replay-clips-android/releases). Entre com uma conta que tenha acesso ao repositório privado.
 
-Para publicar a partir do commit atual:
+Para publicar uma nova versão a partir do commit atual, escolha uma tag inédita:
 
 ```sh
-git tag -a v0.1.1 -m "Replay Clips v0.1.1"
-git push origin v0.1.1
+git tag -a v0.2.1 -m "Replay Clips v0.2.1"
+git push origin v0.2.1
 ```
 
-O workflow compila, executa o lint, verifica a assinatura do APK e publica o arquivo nos assets da release da tag. Ele usa assinatura de depuração do CI. A assinatura pode mudar entre releases, exigindo desinstalação antes de instalar a nova versão.
+O workflow executa o lint, compila e verifica a assinatura do APK antes de publicar o asset. A assinatura de depuração pode mudar entre releases. Se o Android exigir uma reinstalação, os vídeos publicados na galeria podem ser encontrados no app com **Localizar clipes de uma instalação anterior**.
 
-## Compilar localmente
-
-Abra a pasta no Android Studio com JDK 17 e Android SDK 35 ou use Gradle 8.11.1:
+Para compilar localmente, use JDK 17, Gradle 8.11.1 e Android SDK 35:
 
 ```sh
 gradle :app:lintDebug :app:assembleDebug

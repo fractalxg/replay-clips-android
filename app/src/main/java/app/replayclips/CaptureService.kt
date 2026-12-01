@@ -1,13 +1,14 @@
 package app.replayclips
 
+import android.Manifest
 import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.content.ContentValues
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -18,19 +19,18 @@ import android.media.MediaMuxer
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
-import android.os.Environment
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.provider.MediaStore
+import android.provider.Settings
+import android.util.Log
 import android.view.Surface
 import android.widget.Toast
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.nio.file.Files
 import java.util.concurrent.Executors
 
 class CaptureService : Service() {
@@ -38,16 +38,20 @@ class CaptureService : Service() {
 
     private val main = Handler(Looper.getMainLooper())
     private val writer = Executors.newSingleThreadExecutor()
-    private val frames = ArrayDeque<Frame>()
-    private var bytes = 0
+    private var history: ReplayBuffer? = null
+    private var overlay: FloatingSave? = null
+    private var playback: PlaybackAudio? = null
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
     private var surface: Surface? = null
     private var encoder: MediaCodec? = null
-    private var format: MediaFormat? = null
+    private var videoFormat: MediaFormat? = null
+    private var audioFormat: MediaFormat? = null
+    private var videoTimeOffset: Long? = null
     private var recording = false
     private var saving = false
     private var destroyed = false
+    private var sessionMessage = ""
 
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() = finish("Captura encerrada")
@@ -61,7 +65,7 @@ class CaptureService : Service() {
             SAVE -> if (recording && !saving) save()
             STOP -> finish("Captura encerrada")
         }
-        if (!recording) stopSelf(startId)
+        if (!recording && !saving) stopSelf(startId)
         return START_NOT_STICKY
     }
 
@@ -73,6 +77,8 @@ class CaptureService : Service() {
             intent.getParcelableExtra<Intent>(CONSENT)
         } ?: return
 
+        val options = CaptureOptions.read(this)
+        val quality = options.quality
         try {
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(NotificationChannel(CHANNEL, "Captura de jogadas", NotificationManager.IMPORTANCE_LOW))
@@ -83,10 +89,11 @@ class CaptureService : Service() {
             projection = screen
             screen.registerCallback(projectionCallback, main)
 
-            val size = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, 960, 540).apply {
+            val size = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, quality.width, quality.height).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                setInteger(MediaFormat.KEY_BIT_RATE, 4_000_000)
+                setInteger(MediaFormat.KEY_BIT_RATE, quality.bitrate)
                 setInteger(MediaFormat.KEY_FRAME_RATE, 30)
+                setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, 30f)
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
                 setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
             }
@@ -96,23 +103,65 @@ class CaptureService : Service() {
             codec.configure(size, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             val input = codec.createInputSurface()
             surface = input
+            val directory = Files.createTempDirectory(cacheDir.toPath(), "replay-buffer-").toFile()
+            val buffer = ReplayBuffer(directory, options.seconds * 1_000_000L)
+            history = buffer
             codec.start()
-            display = screen.createVirtualDisplay("Replay Clips", 960, 540, resources.displayMetrics.densityDpi,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, input, null, main)
+            display = screen.createVirtualDisplay("Replay Clips", quality.width, quality.height,
+                resources.displayMetrics.densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, input, null, main)
                 ?: error("Tela virtual indisponível")
             recording = true
-            update("Capturando a tela")
+            sessionMessage = "Capturando até ${options.seconds} s em ${quality.label.substringBefore(' ')}"
+            if (options.audio) {
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    startAudio(screen, buffer)
+                } else {
+                    sessionMessage += " • sem permissão de áudio"
+                }
+            }
+            if (options.overlay && Settings.canDrawOverlays(this)) {
+                runCatching {
+                    val view = FloatingSave(this) { if (recording && !saving) save() }
+                    overlay = view
+                    view.show()
+                }.onFailure { Log.w(TAG, "Sobreposição indisponível", it) }
+            }
+            update(sessionMessage)
         } catch (failure: Exception) {
-            android.util.Log.e("ReplayClips", "Falha ao iniciar a captura", failure)
-            finish("Não foi possível iniciar a captura neste aparelho.")
+            Log.e(TAG, "Falha ao iniciar a captura", failure)
+            finish("Não foi possível iniciar. Tente uma qualidade menor e confira o espaço disponível.")
         }
+    }
+
+    private fun startAudio(screen: MediaProjection, buffer: ReplayBuffer) {
+        playback = PlaybackAudio(
+            screen,
+            formatReady = { format -> main.post { if (history === buffer) audioFormat = format } },
+            sampleReady = { data, time ->
+                main.post {
+                    if (history === buffer) {
+                        runCatching { buffer.add(ByteBuffer.wrap(data), data.size, time, 0, true) }
+                            .onFailure { storageFailure(it) }
+                    }
+                }
+            },
+            failed = { failure ->
+                main.post {
+                    if (history === buffer) {
+                        Log.w(TAG, "Áudio interno indisponível", failure)
+                        sessionMessage += " • áudio interno indisponível"
+                        if (!saving) update(sessionMessage)
+                    }
+                }
+            }
+        ).also { it.start() }
     }
 
     private val codecCallback = object : MediaCodec.Callback() {
         override fun onInputBufferAvailable(codec: MediaCodec, index: Int) = Unit
 
         override fun onOutputFormatChanged(codec: MediaCodec, newFormat: MediaFormat) {
-            if (codec == encoder) format = newFormat
+            if (codec == encoder) videoFormat = newFormat
         }
 
         override fun onError(codec: MediaCodec, error: MediaCodec.CodecException) {
@@ -126,90 +175,91 @@ class CaptureService : Service() {
                     codec.getOutputBuffer(index)?.let { data ->
                         data.position(info.offset)
                         data.limit(info.offset + info.size)
-                        val frame = Frame(ByteArray(info.size).also { data.get(it) }, info.presentationTimeUs, info.flags)
-                        if (frames.isNotEmpty() || frame.key) {
-                            frames.addLast(frame)
-                            bytes += frame.data.size
-                            trim(frame.time)
+                        val now = System.nanoTime() / 1000
+                        val offset = videoTimeOffset ?: (now - info.presentationTimeUs).let { difference ->
+                            (if (kotlin.math.abs(difference) < 1_000_000L) 0L else difference)
+                                .also { videoTimeOffset = it }
                         }
+                        history?.add(data, info.size, info.presentationTimeUs + offset, info.flags, false)
                     }
                 }
                 codec.releaseOutputBuffer(index, false)
             } catch (failure: Exception) {
-                android.util.Log.e("ReplayClips", "Falha no codificador", failure)
-                finish("O codificador interrompeu a captura.")
+                storageFailure(failure)
             }
         }
     }
 
-    private fun trim(latest: Long) {
-        while (frames.isNotEmpty() && (latest - frames.first().time > WINDOW_US || bytes > MAX_BYTES)) {
-            bytes -= frames.removeFirst().data.size
-            while (frames.isNotEmpty() && !frames.first().key) bytes -= frames.removeFirst().data.size
-        }
+    private fun storageFailure(failure: Throwable) {
+        Log.e(TAG, "Falha no histórico de captura", failure)
+        finish("A captura parou. Confira o espaço disponível no aparelho.")
     }
 
     private fun save() {
-        val videoFormat = format
-        if (videoFormat == null || frames.size < 2) {
-            Toast.makeText(this, "Aguarde o início da captura.", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val snapshot = frames.toList()
+        val video = videoFormat ?: return waitForVideo()
+        val audio = audioFormat
+        val buffer = history ?: return
+        val snapshot = buffer.snapshot(audio != null)
+        if (snapshot.isEmpty()) return waitForVideo()
         saving = true
         update("Salvando clipe…")
         writer.execute {
-            val result = runCatching { export(snapshot, videoFormat) }
+            val result = runCatching { export(snapshot, video, audio) }
             main.post {
+                buffer.releaseSnapshot()
                 saving = false
                 if (result.isSuccess) {
                     clipCount.value++
                 } else {
-                    android.util.Log.e("ReplayClips", "Falha ao exportar clipe", result.exceptionOrNull())
+                    Log.e(TAG, "Falha ao exportar clipe", result.exceptionOrNull())
                 }
                 val message = if (result.isSuccess) "Clipe salvo na galeria" else "Não foi possível salvar o clipe."
                 Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
-                if (!destroyed && recording) update(message)
+                if (!destroyed && recording) update("$message • $sessionMessage")
+                if (!destroyed && !recording) {
+                    currentStatus.value = Status(message)
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
             }
         }
     }
 
-    private fun export(snapshot: List<Frame>, videoFormat: MediaFormat) {
-        val resolver = contentResolver
-        val video = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        val label = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss-SSS", Locale.ROOT).format(Date())
-        val values = ContentValues().apply {
-            put(MediaStore.Video.Media.DISPLAY_NAME, "Replay_$label.mp4")
-            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.RELATIVE_PATH, CLIPS_PATH)
-            put(MediaStore.Video.Media.IS_PENDING, 1)
-        }
-        val uri = resolver.insert(video, values) ?: error("Não foi possível criar o arquivo")
-        try {
-            val descriptor = resolver.openFileDescriptor(uri, "rw") ?: error("Arquivo indisponível")
-            descriptor.use {
-                val muxer = MediaMuxer(it.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-                try {
-                    val track = muxer.addTrack(videoFormat)
-                    muxer.start()
-                    val firstTime = snapshot.first().time
-                    val info = MediaCodec.BufferInfo()
-                    for (frame in snapshot) {
-                        info.set(0, frame.data.size, frame.time - firstTime,
-                            frame.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME)
-                        muxer.writeSampleData(track, ByteBuffer.wrap(frame.data), info)
+    private fun waitForVideo() {
+        Toast.makeText(this, "Aguarde o início da captura.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun export(snapshot: List<ReplayBuffer.Sample>, video: MediaFormat, audio: MediaFormat?) {
+        ClipStorage.write(this, "Replay") { descriptor ->
+            val muxer = MediaMuxer(descriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            var reader: RandomAccessFile? = null
+            var opened: java.io.File? = null
+            try {
+                val videoTrack = muxer.addTrack(video)
+                val audioTrack = if (audio != null && snapshot.any { it.audio }) muxer.addTrack(audio) else -1
+                muxer.start()
+                val firstTime = snapshot.first().time
+                val info = MediaCodec.BufferInfo()
+                val data = ByteArray(snapshot.maxOf { it.size })
+                val bytes = ByteBuffer.wrap(data)
+                for (sample in snapshot) {
+                    if (sample.file != opened) {
+                        reader?.close()
+                        reader = RandomAccessFile(sample.file, "r")
+                        opened = sample.file
                     }
-                    muxer.stop()
-                } finally {
-                    muxer.release()
+                    val input = checkNotNull(reader)
+                    input.seek(sample.offset)
+                    input.readFully(data, 0, sample.size)
+                    bytes.clear()
+                    bytes.limit(sample.size)
+                    info.set(0, sample.size, sample.time - firstTime, if (sample.key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
+                    muxer.writeSampleData(if (sample.audio) audioTrack else videoTrack, bytes, info)
                 }
+                muxer.stop()
+            } finally {
+                try { reader?.close() } finally { muxer.release() }
             }
-            values.clear()
-            values.put(MediaStore.Video.Media.IS_PENDING, 0)
-            check(resolver.update(uri, values, null, null) == 1)
-        } catch (failure: Exception) {
-            runCatching { resolver.delete(uri, null, null) }
-            throw failure
         }
     }
 
@@ -220,30 +270,33 @@ class CaptureService : Service() {
         val stop = PendingIntent.getService(this, 2, Intent(this, CaptureService::class.java).setAction(STOP), pendingFlags)
         val builder = Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.presence_video_online)
-            .setContentTitle("Replay Clips")
-            .setContentText(message)
-            .setContentIntent(open)
-            .setOnlyAlertOnce(true)
-            .setOngoing(true)
-        if (!saving) builder.addAction(Notification.Action.Builder(null, "Salvar clipe", saveClip).build())
-        return builder.addAction(Notification.Action.Builder(null, "Parar", stop).build()).build()
+            .setContentTitle("Replay Clips").setContentText(message).setContentIntent(open)
+            .setOnlyAlertOnce(true).setOngoing(true)
+        if (!saving) {
+            builder.addAction(Notification.Action.Builder(null, "Salvar clipe", saveClip).build())
+            builder.addAction(Notification.Action.Builder(null, "Parar", stop).build())
+        }
+        return builder.build()
     }
 
     private fun update(message: String) {
         currentStatus.value = Status(message, recording, saving)
         if (Build.VERSION.SDK_INT < 33 ||
-            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
-                android.content.pm.PackageManager.PERMISSION_GRANTED
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         ) {
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(message))
         }
     }
 
     private fun finish(message: String) {
-        currentStatus.value = Status(message)
         releaseCapture()
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        if (saving) {
+            update("Captura encerrada • salvando clipe…")
+        } else {
+            currentStatus.value = Status(message)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
     }
 
     private fun releaseCapture() {
@@ -252,6 +305,10 @@ class CaptureService : Service() {
         val codec = encoder
         projection = null
         encoder = null
+        playback?.stop()
+        playback = null
+        runCatching { overlay?.close() }
+        overlay = null
         runCatching { screen?.unregisterCallback(projectionCallback) }
         runCatching { display?.release() }
         runCatching { screen?.stop() }
@@ -259,21 +316,19 @@ class CaptureService : Service() {
         runCatching { surface?.release() }
         display = null
         surface = null
-        frames.clear()
-        format = null
-        bytes = 0
+        runCatching { history?.close() }
+        history = null
+        videoFormat = null
+        videoTimeOffset = null
+        audioFormat = null
     }
 
     override fun onDestroy() {
-        if (recording) currentStatus.value = Status("Captura encerrada")
+        if (recording || saving) currentStatus.value = Status("Captura encerrada")
         destroyed = true
         releaseCapture()
         writer.shutdown()
         super.onDestroy()
-    }
-
-    private data class Frame(val data: ByteArray, val time: Long, val flags: Int) {
-        val key get() = flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
     }
 
     companion object {
@@ -281,11 +336,9 @@ class CaptureService : Service() {
         const val SAVE = "app.replayclips.SAVE"
         const val STOP = "app.replayclips.STOP"
         const val CONSENT = "consent"
-        val CLIPS_PATH = Environment.DIRECTORY_MOVIES + "/ReplayClips/"
+        private const val TAG = "ReplayClips"
         private const val CHANNEL = "capture"
         private const val NOTIFICATION_ID = 1
-        private const val WINDOW_US = 30_000_000L
-        private const val MAX_BYTES = 24 * 1024 * 1024
         private val currentStatus = MutableStateFlow(Status("Captura desligada"))
         val status = currentStatus.asStateFlow()
         private val clipCount = MutableStateFlow(0)

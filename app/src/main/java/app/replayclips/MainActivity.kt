@@ -2,6 +2,7 @@ package app.replayclips
 
 import android.Manifest
 import android.app.Activity
+import android.app.RecoverableSecurityException
 import android.content.ContentUris
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -10,11 +11,13 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.provider.Settings
 import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,8 +27,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
     private val capture = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -37,9 +44,22 @@ class MainActivity : ComponentActivity() {
             })
         }
     }
-    private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         requestCapture()
     }
+    private val galleryAccess = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh++ }
+    private val deleteConsent = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+        if (it.resultCode == Activity.RESULT_OK) {
+            val retry = pendingDelete
+            if (retry != null) {
+                val removed = runCatching { contentResolver.delete(retry, null, null) > 0 }.getOrDefault(false)
+                if (!removed) message("Não foi possível excluir o clipe.")
+            }
+            refresh++
+        }
+        pendingDelete = null
+    }
+    private var pendingDelete: Uri? = null
     private var refresh by mutableIntStateOf(0)
 
     override fun onResume() {
@@ -49,6 +69,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingDelete = savedInstanceState?.getString("pendingDelete")?.let(Uri::parse)
         enableEdgeToEdge()
         setContent {
             val status by CaptureService.status.collectAsState()
@@ -56,24 +77,28 @@ class MainActivity : ComponentActivity() {
             val clips by produceState(emptyList<Clip>(), refresh, saved) {
                 value = withContext(Dispatchers.IO) { readClips() }
             }
+            var options by remember { mutableStateOf(CaptureOptions.read(this)) }
+            var editing by remember { mutableStateOf<Clip?>(null) }
+            var deleting by remember { mutableStateOf<Clip?>(null) }
+            var exporting by remember { mutableStateOf(false) }
+            var showConfig by remember { mutableStateOf(false) }
+            val scope = rememberCoroutineScope()
             MaterialTheme(colorScheme = darkColorScheme(
-                primary = Color(0xFFC9FF72),
-                background = Color(0xFF111510),
-                surface = Color(0xFF1C221B)
+                primary = Color(0xFFC9FF72), background = Color(0xFF111510), surface = Color(0xFF1C221B)
             )) {
                 Scaffold { padding ->
                     LazyColumn(
                         modifier = Modifier.fillMaxSize().padding(padding),
-                        contentPadding = PaddingValues(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                        contentPadding = PaddingValues(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         item {
                             Text("Replay Clips", style = MaterialTheme.typography.headlineLarge)
-                            Text("Salve até os últimos 30 segundos da partida.", style = MaterialTheme.typography.bodyLarge)
+                            Text("${options.seconds} s • ${options.quality.label}")
                         }
                         item {
                             Card {
-                                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(status.message, style = MaterialTheme.typography.titleMedium)
                                     if (status.active) {
                                         Button(onClick = { command(CaptureService.SAVE) }, enabled = !status.saving) {
@@ -83,20 +108,77 @@ class MainActivity : ComponentActivity() {
                                             Text("Parar captura")
                                         }
                                     } else {
-                                        Button(onClick = { begin() }) { Text("Iniciar captura") }
+                                        Button(onClick = { begin(options) }, enabled = !status.saving) {
+                                            Text("Iniciar captura")
+                                        }
+                                        OutlinedButton(onClick = { showConfig = !showConfig }, enabled = !status.saving) {
+                                            Text(if (showConfig) "Fechar configurações" else "Configurações")
+                                        }
                                     }
-                                    Text("Durante a partida, salve pela notificação. Os clipes são gravados sem áudio.")
                                 }
                             }
                         }
+                        if (showConfig && !status.active) item {
+                            CaptureSettings(options, Settings.canDrawOverlays(this@MainActivity), change = {
+                                options = it
+                                it.store(this@MainActivity)
+                            }, authorize = { openOverlaySettings() })
+                        }
                         item { Text("Clipes salvos", style = MaterialTheme.typography.titleLarge) }
-                        if (clips.isEmpty()) item { Text("Seus clipes aparecem aqui e na galeria.") }
+                        if (clips.isEmpty()) item { Text("Os clipes aparecem aqui e na galeria.") }
                         items(clips, key = { it.uri.toString() }) { clip ->
-                            OutlinedCard(onClick = { play(clip.uri) }, modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(16.dp)) {
+                            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp)) {
                                     Text(clip.name, style = MaterialTheme.typography.titleSmall)
-                                    Text(DateFormat.format("dd/MM/yyyy HH:mm", clip.dateMillis).toString())
+                                    val size = String.format(Locale.forLanguageTag("pt-BR"), "%.2f MB", clip.bytes / 1_000_000.0)
+                                    Text("$size • ${clipTime(clip.duration)} • ${DateFormat.format("dd/MM/yy HH:mm", clip.dateMillis)}")
+                                    Row {
+                                        TextButton(onClick = { play(clip.uri) }) { Text("Reproduzir") }
+                                        TextButton(onClick = { editing = clip }, enabled = clip.duration > 0) { Text("Editar") }
+                                        TextButton(onClick = { deleting = clip }) { Text("Excluir") }
+                                    }
                                 }
+                            }
+                        }
+                        item {
+                            val galleryPermissionGranted = refresh.let {
+                                galleryPermissions().any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+                            }
+                            if (!galleryPermissionGranted) {
+                                TextButton(onClick = { galleryAccess.launch(galleryPermissions()) }) {
+                                    Text("Localizar clipes de uma instalação anterior")
+                                }
+                            }
+                        }
+                    }
+                }
+                deleting?.let { clip ->
+                    AlertDialog(
+                        onDismissRequest = { deleting = null },
+                        title = { Text("Excluir clipe?") },
+                        text = { Text("${clip.name} será removido da galeria.") },
+                        confirmButton = {
+                            TextButton(onClick = { deleting = null; deleteClip(clip.uri) }) { Text("Excluir") }
+                        },
+                        dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancelar") } }
+                    )
+                }
+                editing?.let { clip ->
+                    ClipEditor(clip, exporting, close = { editing = null }) { kept ->
+                        exporting = true
+                        scope.launch {
+                            try {
+                                exportEdit(applicationContext, clip, kept)
+                                refresh++
+                                editing = null
+                                message("Cópia editada salva na galeria.")
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failure: Exception) {
+                                android.util.Log.e("ReplayClips", "Falha na edição", failure)
+                                message("Não foi possível exportar o clipe editado.")
+                            } finally {
+                                exporting = false
                             }
                         }
                     }
@@ -105,18 +187,34 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun begin() {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            requestCapture()
-        }
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("pendingDelete", pendingDelete?.toString())
+    }
+
+    private fun begin(options: CaptureOptions) {
+        val needed = buildList {
+            if (options.audio) add(Manifest.permission.RECORD_AUDIO)
+            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+        }.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (needed.isEmpty()) requestCapture() else permissions.launch(needed.toTypedArray())
     }
 
     private fun requestCapture() {
-        capture.launch(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent())
+        val manager = getSystemService(MediaProjectionManager::class.java)
+        capture.launch(manager.createScreenCaptureIntent())
+    }
+
+    private fun openOverlaySettings() {
+        runCatching {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        }.onFailure { message("Permita a sobreposição nas configurações do Android.") }
+    }
+
+    private fun galleryPermissions(): Array<String> = when {
+        Build.VERSION.SDK_INT >= 34 -> arrayOf(Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+        Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_VIDEO)
+        else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
     }
 
     private fun command(actionName: String) {
@@ -124,33 +222,89 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun readClips(): List<Clip> {
-        val media = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        val media = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val id = MediaStore.Video.Media._ID
         val name = MediaStore.Video.Media.DISPLAY_NAME
         val date = MediaStore.Video.Media.DATE_ADDED
+        val size = MediaStore.Video.Media.SIZE
+        val duration = MediaStore.Video.Media.DURATION
         val path = MediaStore.Video.Media.RELATIVE_PATH
         val pending = MediaStore.Video.Media.IS_PENDING
         return runCatching {
-            contentResolver.query(media, arrayOf(id, name, date), "$path = ? AND $pending = 0",
-                arrayOf(CaptureService.CLIPS_PATH), "$date DESC")?.use { cursor ->
+            contentResolver.query(media, arrayOf(id, name, date, size, duration),
+                "$path = ? AND $pending = 0", arrayOf(ClipStorage.path), "$date DESC")?.use { cursor ->
                 buildList {
                     while (cursor.moveToNext()) {
-                        add(Clip(ContentUris.withAppendedId(media, cursor.getLong(0)),
-                            cursor.getString(1), cursor.getLong(2) * 1000))
+                        add(Clip(ContentUris.withAppendedId(media, cursor.getLong(0)), cursor.getString(1),
+                            cursor.getLong(2) * 1000, cursor.getLong(3), cursor.getLong(4)))
                     }
                 }
             }.orEmpty()
         }.getOrElse { emptyList() }
     }
 
+    private fun deleteClip(uri: Uri) {
+        try {
+            if (contentResolver.delete(uri, null, null) == 0) message("O clipe não está mais disponível.")
+            refresh++
+        } catch (failure: SecurityException) {
+            runCatching {
+                val request = if (Build.VERSION.SDK_INT >= 30) {
+                    MediaStore.createDeleteRequest(contentResolver, listOf(uri))
+                } else {
+                    pendingDelete = uri
+                    (failure as RecoverableSecurityException).userAction.actionIntent
+                }
+                deleteConsent.launch(IntentSenderRequest.Builder(request.intentSender).build())
+            }.onFailure {
+                pendingDelete = null
+                message("Não foi possível excluir o clipe.")
+            }
+        } catch (failure: Exception) {
+            message("Não foi possível excluir o clipe.")
+        }
+    }
+
     private fun play(uri: Uri) {
         runCatching {
             startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-        }.onFailure {
-            Toast.makeText(this, "Abra o vídeo pela galeria.", Toast.LENGTH_LONG).show()
-        }
+        }.onFailure { message("Abra o vídeo pela galeria.") }
     }
 
-    private data class Clip(val uri: Uri, val name: String, val dateMillis: Long)
+    private fun message(text: String) {
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+    }
+}
+
+@Composable
+private fun CaptureSettings(options: CaptureOptions, overlayAllowed: Boolean, change: (CaptureOptions) -> Unit, authorize: () -> Unit) {
+    Card {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Duração • ${options.seconds} s", style = MaterialTheme.typography.titleMedium)
+            Slider(value = options.seconds.toFloat(), valueRange = 5f..180f,
+                onValueChange = { change(options.copy(seconds = it.roundToInt())) })
+            Text("De 5 segundos a 3 minutos")
+            Text("Qualidade do vídeo", style = MaterialTheme.typography.titleMedium)
+            for (quality in VideoQuality.entries) {
+                TextButton(onClick = { change(options.copy(quality = quality)) }) {
+                    Text(if (quality == options.quality) "✓ ${quality.label}" else quality.label)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Áudio interno do jogo", Modifier.padding(top = 12.dp))
+                Switch(options.audio, { change(options.copy(audio = it)) })
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Botão flutuante", Modifier.padding(top = 12.dp))
+                Switch(options.overlay, {
+                    change(options.copy(overlay = it))
+                    if (it && !overlayAllowed) authorize()
+                })
+            }
+            if (options.overlay && !overlayAllowed) {
+                TextButton(onClick = authorize) { Text("Permitir botão sobre outros apps") }
+            }
+        }
+    }
 }
