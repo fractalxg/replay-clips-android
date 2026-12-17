@@ -213,7 +213,8 @@ class MainActivity : ComponentActivity() {
                             item { CaptureHero(if (options.screenColors) options.copy(iconPalette = screenPalette ?: options.iconPalette) else options, status) }
                             item {
                                 CaptureActions(status, options, start = { openCapture(options) },
-                                    stop = { command(CaptureService.STOP) })
+                                    stop = { command(CaptureService.STOP) },
+                                    recordScreen = { begin(options, withOverlay = false) })
                                 if (!status.active && Build.VERSION.SDK_INT >= 34) {
                                     Text("No seletor do Android, escolha Um app para capturar sem a sobreposição.",
                                         style = MaterialTheme.typography.bodySmall)
@@ -389,7 +390,11 @@ class MainActivity : ComponentActivity() {
 
     private fun requestCapture() {
         val manager = getSystemService(MediaProjectionManager::class.java)
-        capture.launch(manager.createScreenCaptureIntent())
+        if (!overlayForSession && Build.VERSION.SDK_INT >= 34) {
+            capture.launch(manager.createScreenCaptureIntent(android.media.projection.MediaProjectionConfig.createConfigForDefaultDisplay()))
+        } else {
+            capture.launch(manager.createScreenCaptureIntent())
+        }
     }
 
     private fun openCapture(options: CaptureOptions) {
@@ -560,6 +565,12 @@ private fun CaptureSettings(options: CaptureOptions, change: (CaptureOptions) ->
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text("Gravar a tela", Modifier.weight(1f))
                 Switch(checked = options.clipsEnabled, onCheckedChange = { change(options.copy(clipsEnabled = it)) })
+            }
+            if (options.printsEnabled) {
+                Text(if (options.printDelaySeconds == 0) "Print imediato" else "Atraso do print • ${options.printDelaySeconds} s",
+                    style = MaterialTheme.typography.titleMedium)
+                Slider(value = options.printDelaySeconds.toFloat(), valueRange = 0f..10f, steps = 9,
+                    onValueChange = { change(options.copy(printDelaySeconds = it.roundToInt())) })
             }
             Text("Duração do clipe • ${options.seconds} s", style = MaterialTheme.typography.titleMedium)
             Slider(value = options.seconds.toFloat(), valueRange = 5f..180f,

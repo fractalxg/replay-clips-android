@@ -42,8 +42,8 @@ Incremente `versionCode` em `app/build.gradle.kts` em cada versão e envie uma t
 
 ```sh
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
-git tag -a v0.3.1 -m "Replay Capturas v0.3.1"
-git push origin v0.3.1
+git tag -a v0.3.2 -m "Replay Capturas v0.3.2"
+git push origin v0.3.2
 ```
 
 ## Biblioteca de capturas
@@ -60,4 +60,4 @@ Em **Aparência**, **Usar três cores da tela** amostra o quadro mais recente qu
 
 ## Captura de tela inteira e retângulo preto
 
-Ao abrir o app, o Replay solicita autorização para capturar. Use **Abrir captura** para tentar de novo ou **Fechar captura** para encerrar. Para usar o botão flutuante e excluir a sobreposição do vídeo, escolha **Um app** no seletor do Android. Uma superfície protegida pode ser renderizada em preto ao compartilhar a tela inteira. [MediaProjection](https://developer.android.com/media/grow/media-projection) · [Código do Android](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android12-release/core/java/android/view/SurfaceControl.java)
+Ao abrir o app, o Replay solicita autorização para capturar. Use **Abrir captura** para tentar de novo ou **Fechar captura** para encerrar. Para usar o botão flutuante e excluir a sobreposição do vídeo, escolha **Um app** no seletor do Android. Uma superfície protegida pode ser renderizada em preto ao compartilhar a tela inteira. Use **Gravar tela** na página principal para capturar sem o botão flutuante. Salve clipes ou prints pela notificação. Em **Configurações → Captura**, escolha um atraso de 0 a 10 segundos para os prints. Durante um print o app oculta brevemente a sobreposição antes de ler o quadro. [MediaProjection](https://developer.android.com/media/grow/media-projection) · [Código do Android](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android12-release/core/java/android/view/SurfaceControl.java)

@@ -20,7 +20,8 @@ internal data class CaptureOptions(
     val movingIcon: Boolean = false,
     val clipsEnabled: Boolean = true,
     val printsEnabled: Boolean = false,
-    val screenColors: Boolean = false
+    val screenColors: Boolean = false,
+    val printDelaySeconds: Int = 0
 ) {
     fun store(context: Context) {
         preferences(context).edit()
@@ -30,7 +31,7 @@ internal data class CaptureOptions(
             .putInt("iconSizeDp", iconSizeDp).putBoolean("orbitFrames", orbitFrames)
             .putBoolean("gravityRipple", gravityRipple).putBoolean("movingIcon", movingIcon)
             .putBoolean("clipsEnabled", clipsEnabled).putBoolean("printsEnabled", printsEnabled)
-            .putBoolean("screenColors", screenColors).apply()
+            .putBoolean("screenColors", screenColors).putInt("printDelaySeconds", printDelaySeconds).apply()
     }
 
     companion object {
@@ -58,7 +59,8 @@ internal data class CaptureOptions(
                 movingIcon = prefs.getBoolean("movingIcon", false),
                 clipsEnabled = prefs.getBoolean("clipsEnabled", true),
                 printsEnabled = prefs.getBoolean("printsEnabled", false),
-                screenColors = prefs.getBoolean("screenColors", false)
+                screenColors = prefs.getBoolean("screenColors", false),
+                printDelaySeconds = prefs.getInt("printDelaySeconds", 0).coerceIn(0, 10)
             )
         }
     }

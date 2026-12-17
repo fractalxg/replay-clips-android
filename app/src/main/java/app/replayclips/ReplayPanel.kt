@@ -55,12 +55,18 @@ internal fun CaptureHero(options: CaptureOptions, status: CaptureService.Status)
 }
 
 @Composable
-internal fun CaptureActions(status: CaptureService.Status, options: CaptureOptions, start: () -> Unit, stop: () -> Unit) {
+internal fun CaptureActions(status: CaptureService.Status, options: CaptureOptions, start: () -> Unit, stop: () -> Unit, recordScreen: () -> Unit) {
     Button(
         onClick = if (status.active) stop else start,
         enabled = status.active || !status.saving && (options.clipsEnabled || options.printsEnabled),
         modifier = Modifier.fillMaxWidth()
     ) {
         Text(if (status.active) "Fechar captura" else "Abrir captura")
+    }
+    if (!status.active) {
+        FilledTonalButton(onClick = recordScreen, modifier = Modifier.fillMaxWidth(),
+            enabled = !status.saving && (options.clipsEnabled || options.printsEnabled)) {
+            Text("Gravar tela")
+        }
     }
 }

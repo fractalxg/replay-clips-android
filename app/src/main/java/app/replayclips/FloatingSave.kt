@@ -138,6 +138,16 @@ internal class FloatingSave(
         }
     }
 
+    fun setPrintObscured(hidden: Boolean) {
+        if (hidden) {
+            closeMenu()
+            clearGravityRipple()
+            clearFeedback()
+            button.removeCallbacks(reveal)
+        }
+        button.visibility = if (hidden) View.INVISIBLE else View.VISIBLE
+    }
+
     private fun closeMenu() {
         val view = menu ?: return
         menu = null
@@ -158,7 +168,7 @@ internal class FloatingSave(
     private val motion = object : Runnable {
         override fun run() {
             if (!moving || !button.isAttachedToWindow) return
-            if (!touching && !saving && menu == null && SystemClock.uptimeMillis() >= resumeAt) {
+            if (!touching && !saving && menu == null && button.visibility == View.VISIBLE && SystemClock.uptimeMillis() >= resumeAt) {
                 moveButton()
             }
             if (moving) button.postDelayed(this, 40L)

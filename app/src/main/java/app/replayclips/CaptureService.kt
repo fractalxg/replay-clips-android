@@ -43,6 +43,7 @@ class CaptureService : Service() {
     data class Status(val message: String, val active: Boolean = false, val saving: Boolean = false)
 
     private val main = Handler(Looper.getMainLooper())
+    private var pendingPrint: Runnable? = null
     private val writer = Executors.newSingleThreadExecutor()
     private var history: ReplayBuffer? = null
     private var overlay: FloatingSave? = null
@@ -82,8 +83,8 @@ class CaptureService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             START -> if (!recording) startCapture(intent)
-            SAVE -> if (recording && !saving) save()
-            PRINT -> if (recording && !saving) save(print = true)
+            SAVE -> if (recording && !saving && pendingPrint == null) save()
+            PRINT -> schedulePrint(fromOverlay = false)
             STOP -> finish("Captura encerrada")
         }
         if (!recording && !saving) stopSelf(startId)
@@ -145,7 +146,8 @@ class CaptureService : Service() {
             ) {
                 runCatching {
                     val view = FloatingSave(this, activePalette(options), options.iconSizeDp, options.movingIcon) { print ->
-                        if (recording && !saving) save(fromOverlay = true, print = print)
+                        if (print) schedulePrint(fromOverlay = true)
+                        else if (recording && !saving && pendingPrint == null) save(fromOverlay = true)
                     }
                     overlay = view
                     view.show()
@@ -222,6 +224,28 @@ class CaptureService : Service() {
 
     private fun activePalette(options: CaptureOptions): Palette =
         if (options.screenColors) sampledPalette.value ?: options.iconPalette else options.iconPalette
+
+    private fun schedulePrint(fromOverlay: Boolean) {
+        val options = CaptureOptions.read(this)
+        if (!recording || saving || pendingPrint != null || !options.printsEnabled) return
+        val wait = options.printDelaySeconds * 1000L
+        val prepare = Runnable {
+            overlay?.setPrintObscured(true)
+            val take = Runnable {
+                pendingPrint = null
+                if (recording) {
+                    try { save(fromOverlay = fromOverlay, print = true) }
+                    finally { overlay?.setPrintObscured(false) }
+                }
+            }
+            pendingPrint = take
+            // Allow the compositor and encoder to deliver a frame after the overlay is hidden.
+            main.postDelayed(take, if (overlay != null) 300L else 0L)
+        }
+        pendingPrint = prepare
+        if (wait > 0) update("Print em ${options.printDelaySeconds} s…")
+        main.postDelayed(prepare, (wait - if (overlay != null) 300L else 0L).coerceAtLeast(0L))
+    }
 
     private fun save(fromOverlay: Boolean = false, print: Boolean = false) {
         val options = CaptureOptions.read(this)
@@ -400,6 +424,8 @@ class CaptureService : Service() {
     }
 
     private fun releaseCapture() {
+        pendingPrint?.let(main::removeCallbacks)
+        pendingPrint = null
         recording = false
         val screen = projection
         val codec = encoder
