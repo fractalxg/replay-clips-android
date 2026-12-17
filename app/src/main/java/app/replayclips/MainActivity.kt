@@ -149,6 +149,7 @@ class MainActivity : ComponentActivity() {
             }
             var photoPack by rememberSaveable { mutableStateOf(false) }
             var options by remember { mutableStateOf(CaptureOptions.read(this)) }
+            var savedPalettes by remember { mutableStateOf(ScreenPalettes.read(this)) }
             val displayPreferences = remember { getSharedPreferences("clipLibrary", MODE_PRIVATE) }
             var compactClips by remember { mutableStateOf(displayPreferences.getBoolean("compact", false)) }
             var selecting by remember { mutableStateOf(false) }
@@ -186,7 +187,13 @@ class MainActivity : ComponentActivity() {
                                 Text("Aparência", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
                             }
                             stickyHeader { BlackHolePreview(if (options.screenColors) options.copy(iconPalette = screenPalette ?: options.iconPalette) else options, clips.firstOrNull()?.uri) }
-                            item { AppearanceSettings(options, saveOptions) }
+                            item {
+                                AppearanceSettings(options, screenPalette, savedPalettes, savePalette = { sampled ->
+                                    val chosen = ScreenPalettes.save(this@MainActivity, sampled)
+                                    savedPalettes = ScreenPalettes.read(this@MainActivity)
+                                    saveOptions(options.copy(iconPalette = chosen, screenColors = false))
+                                }, change = saveOptions)
+                            }
                             item {
                                 Text("Captura", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.tertiary)
                            }
@@ -196,7 +203,7 @@ class MainActivity : ComponentActivity() {
                                 TextButton(onClick = updates.check) { Text("Verificar atualizações") }
                             }
                         } else {
-                            item { CaptureHero(options, status) }
+                            item { CaptureHero(if (options.screenColors) options.copy(iconPalette = screenPalette ?: options.iconPalette) else options, status) }
                             item {
                                 CaptureActions(
                                     status, Build.VERSION.SDK_INT >= 34 && options.overlay && overlayAllowed,

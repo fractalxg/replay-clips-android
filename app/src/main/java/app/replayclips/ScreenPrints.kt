@@ -12,7 +12,6 @@ import android.net.Uri
 import android.provider.MediaStore
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
-import kotlin.math.abs
 
 internal data class ScreenPrint(val uri: Uri, val name: String, val dateMillis: Long)
 
@@ -88,27 +87,4 @@ private fun fitPrint(canvas: Canvas, bitmap: Bitmap, width: Int, height: Int) {
     val x = (width - w) / 2f
     val y = (height - h) / 2f
     canvas.drawBitmap(bitmap, null, RectF(x, y, x + w, y + h), android.graphics.Paint(3))
-}
-
-internal fun colorsFromFrame(frame: Bitmap): Palette? {
-    val bins = mutableMapOf<Int, Int>()
-    for (y in 0 until 24) for (x in 0 until 32) {
-        val pixel = frame.getPixel(x * frame.width / 32, y * frame.height / 24)
-        val key = pixel and 0x00E0E0E0
-        bins[key] = (bins[key] ?: 0) + 1
-    }
-    fun distance(a: Int, b: Int) = abs((a shr 16 and 255) - (b shr 16 and 255)) +
-        abs((a shr 8 and 255) - (b shr 8 and 255)) + abs((a and 255) - (b and 255))
-    val selected = mutableListOf<Int>()
-    for (key in bins.keys.sortedByDescending { bins[it] }) {
-        if (selected.all { distance(it, key) >= 80 }) selected.add(key)
-        if (selected.size == 3) break
-    }
-    for (key in bins.keys.sortedByDescending { bins[it] }) {
-        if (selected.size == 3) break
-        if (key !in selected) selected.add(key)
-    }
-    if (selected.size < 3) return null
-    val colors = selected.map { 0xFF000000L or (it or 0x00101010).toLong() }
-    return Palette("SCREEN", "Cores da tela", colors[0], colors[1], colors[2])
 }

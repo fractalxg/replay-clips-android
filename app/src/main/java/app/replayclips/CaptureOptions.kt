@@ -46,7 +46,9 @@ internal data class CaptureOptions(
                 audio = prefs.getBoolean("audio", true),
                 overlay = prefs.getBoolean("overlay", false),
                 appPalette = AppPalette.fromPreference(prefs.getString("appPalette", null)),
-                iconPalette = Palette.entries.firstOrNull { it.name == prefs.getString("iconPalette", null) } ?: Palette.NEBULA,
+                iconPalette = (Palette.entries + ScreenPalettes.read(context)).firstOrNull {
+                    it.name == prefs.getString("iconPalette", null)
+                } ?: Palette.NEBULA,
                 iconSizeDp = prefs.getInt("iconSizeDp", when (prefs.getString("iconSize", null)) {
                     "SMALL" -> 48
                     "LARGE" -> 76

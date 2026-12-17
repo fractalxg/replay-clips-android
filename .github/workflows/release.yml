@@ -10,6 +10,7 @@ permissions:
   contents: write
 concurrency:
   group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_name == 'verify/updates' }}
 jobs:
   release:
     if: github.event.deleted == false

@@ -46,8 +46,18 @@ git tag -a v0.3.1 -m "Replay Capturas v0.3.1"
 git push origin v0.3.1
 ```
 
-## Prints e packs
+## Biblioteca de capturas
 
-Em **Opções → Captura**, ative **Tirar prints**, **Gravar a tela** ou as duas ações. Com ambas ativas, toque no buraco negro para escolher a ação ao lado do botão. Os prints são salvos em PNG e aparecem em **Minhas capturas → Prints**. Em **Criar pack de fotos**, selecione as imagens e exporte um PDF de uma foto por página ou um ZIP com os PNGs.
+**Minhas capturas** reúne clipes e prints por ordem de captura. Use os filtros **Todos**, **Clipes** e **Prints** e escolha **Imagem grande** ou **Lista**. Os prints em imagem grande usam a resolução original do PNG.
 
-Em **Opções → Aparência**, **Usar três cores da tela** ajusta a cor do botão quando você realiza uma captura pelo buraco negro.
+Escolha **Criar pack de fotos**, expanda os grupos de data e hora e marque os prints. Dê um nome ao pack e exporte como **PDF**, com uma foto por página, ou como **ZIP**, com os arquivos PNG.
+
+## Botão flutuante e aparência
+
+Abra as configurações pela engrenagem. Em **Captura**, ative **Tirar prints**, **Gravar a tela** ou as duas ações. Com as duas ligadas, o menu aparece ao lado do botão e usa a paleta atual do buraco negro.
+
+Em **Aparência**, **Usar três cores da tela** amostra o quadro mais recente quando você salva pelo botão flutuante. O algoritmo agrupa tons, considera a frequência e usa distância CIE Lab para escolher três cores visualmente distintas. Quando o quadro tem pouca variedade, mantém a última paleta. Use **Salvar paleta capturada** para guardar as cores e selecioná-las novamente depois. A prévia e o buraco negro de **Minhas capturas** também refletem a paleta ativa.
+
+## Captura de tela inteira e retângulo preto
+
+Para capturar a tela inteira, use **Iniciar captura** e salve pela notificação. Para jogar com o botão flutuante e excluir a sobreposição do vídeo, escolha **Iniciar com botão flutuante → Um app** no seletor do Android. Uma superfície protegida pode ser renderizada em preto ao compartilhar a tela inteira. [MediaProjection](https://developer.android.com/media/grow/media-projection) · [Código do Android](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android12-release/core/java/android/view/SurfaceControl.java)

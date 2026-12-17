@@ -7,6 +7,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -19,8 +20,12 @@ internal fun PanelHeader(settings: Boolean, toggle: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(if (settings) "Opções" else "Minhas capturas", Modifier.weight(1f),
             style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
-        FilledTonalButton(onClick = toggle, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(if (settings) "Voltar" else "Opções")
+        if (settings) FilledTonalButton(onClick = toggle, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text("Voltar")
+        } else FilledTonalIconButton(onClick = toggle, modifier = Modifier.size(48.dp).semantics {
+            contentDescription = "Configurações"
+        }) {
+            LibraryIcon(LibraryGlyph.SETTINGS)
         }
     }
 }

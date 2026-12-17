@@ -20,7 +20,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
-internal enum class LibraryGlyph { LARGE, LIST, PLAY, PAUSE, EDIT, DELETE, FULLSCREEN, EXIT_FULLSCREEN }
+internal enum class LibraryGlyph { LARGE, LIST, PLAY, PAUSE, EDIT, DELETE, FULLSCREEN, EXIT_FULLSCREEN, SETTINGS }
 
 @Composable
 internal fun LibraryIcon(glyph: LibraryGlyph, color: Color = LocalContentColor.current) {
@@ -32,6 +32,17 @@ internal fun LibraryIcon(glyph: LibraryGlyph, color: Color = LocalContentColor.c
         fun box(x: Int, y: Int, width: Int, height: Int) =
             drawRect(color, dot(x, y), Size(width * u, height * u), style = Stroke(1.8f * u))
         when (glyph) {
+            LibraryGlyph.SETTINGS -> {
+                drawCircle(color, 7f * u, dot(12, 12), style = Stroke(2f * u))
+                drawCircle(color, 2.3f * u, dot(12, 12), style = Stroke(1.8f * u))
+                for (index in 0..7) {
+                    val angle = index * kotlin.math.PI / 4
+                    val x = kotlin.math.cos(angle).toFloat() * u
+                    val y = kotlin.math.sin(angle).toFloat() * u
+                    drawLine(color, dot(12, 12) + Offset(7f * x, 7f * y),
+                        dot(12, 12) + Offset(10f * x, 10f * y), 2.8f * u, StrokeCap.Round)
+                }
+            }
             LibraryGlyph.LARGE -> {
                 box(3, 4, 18, 12)
                 segment(5, 20, 19, 20)

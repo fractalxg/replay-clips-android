@@ -105,7 +105,10 @@ private fun PreviewSaved(saved: Boolean) {
 }
 
 @Composable
-internal fun AppearanceSettings(options: CaptureOptions, change: (CaptureOptions) -> Unit) {
+internal fun AppearanceSettings(
+    options: CaptureOptions, captured: Palette?, savedPalettes: List<Palette>,
+    savePalette: (Palette) -> Unit, change: (CaptureOptions) -> Unit
+) {
     Surface(shape = panelCardShape) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -124,6 +127,14 @@ internal fun AppearanceSettings(options: CaptureOptions, change: (CaptureOptions
                 Text("Usar três cores da tela", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 Switch(checked = options.screenColors, onCheckedChange = { change(options.copy(screenColors = it)) })
             }
+            if (captured != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (color in listOf(captured.base, captured.accent, captured.highlight)) {
+                        Box(Modifier.size(22.dp).background(Color(color), CircleShape))
+                    }
+                }
+                FilledTonalButton(onClick = { savePalette(captured) }) { Text("Salvar paleta capturada") }
+            }
             Text("Paleta do app", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (palette in AppPalette.entries) {
@@ -133,9 +144,9 @@ internal fun AppearanceSettings(options: CaptureOptions, change: (CaptureOptions
             }
             Text("Cores do buraco negro", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (palette in Palette.entries) {
+                for (palette in Palette.entries + savedPalettes) {
                     PaletteChoice(palette.label, listOf(Color(palette.base), Color(palette.accent), Color(palette.highlight)),
-                        options.iconPalette == palette) { change(options.copy(iconPalette = palette)) }
+                        options.iconPalette == palette) { change(options.copy(iconPalette = palette, screenColors = false)) }
                 }
             }
             Text("Tamanho do ícone • ${options.iconSizeDp} dp",
