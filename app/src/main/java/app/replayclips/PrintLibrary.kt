@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -98,7 +99,16 @@ internal fun PhotoPackDialog(photos: List<ScreenPrint>, close: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf(emptySet<android.net.Uri>()) }
+    var packName by rememberSaveable { mutableStateOf("Replay-Pack") }
+    var expanded by remember { mutableStateOf(emptySet<String>()) }
+    val grouped = remember(photos) {
+        photos.groupBy { android.text.format.DateFormat.format("dd/MM/yyyy 'às' HH' h'", it.dateMillis).toString() }
+    }
+    val safeName = packName.trim().removeSuffix(".pdf").removeSuffix(".zip")
+    val validName = safeName.isNotBlank() && safeName != "." && safeName != ".." &&
+        safeName.none { it == '/' || it.code == 92 || it.isISOControl() }
     var exporting by remember { mutableStateOf(false) }
+    val canExport = selected.isNotEmpty() && validName && !exporting
     var message by remember { mutableStateOf<String?>(null) }
     fun export(uri: android.net.Uri, pdf: Boolean) {
         val targets = photos.filter { it.uri in selected }
@@ -129,23 +139,46 @@ internal fun PhotoPackDialog(photos: List<ScreenPrint>, close: () -> Unit) {
         Surface(shape = panelCardShape) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Criar pack de fotos", style = MaterialTheme.typography.titleLarge)
+                OutlinedTextField(
+                    value = packName, onValueChange = { packName = it.take(100) },
+                    label = { Text("Nome do pack") }, singleLine = true, enabled = !exporting,
+                    isError = !validName, modifier = Modifier.fillMaxWidth()
+                )
                 Text("${selected.size} selecionados")
-                LazyColumn(Modifier.heightIn(max = 320.dp)) {
-                    items(photos, key = { it.uri.toString() }) { photo ->
-                        val checked = photo.uri in selected
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked, { enabled -> selected = if (enabled) selected + photo.uri else selected - photo.uri },
-                                enabled = !exporting)
-                            PrintImage(photo, Modifier.width(82.dp))
-                            Text(photo.name, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelSmall)
+                LazyColumn(Modifier.heightIn(max = 290.dp)) {
+                    for ((period, photosInPeriod) in grouped) {
+                        item(key = "period-$period") {
+                            val open = period in expanded
+                            TextButton(onClick = {
+                                expanded = if (open) expanded - period else expanded + period
+                            }, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (open) "▾" else "▸")
+                                Spacer(Modifier.width(8.dp))
+                                Text("$period · ${photosInPeriod.count { it.uri in selected }}/${photosInPeriod.size}",
+                                    modifier = Modifier.weight(1f))
+                            }
+                        }
+                        if (period in expanded) items(photosInPeriod, key = { it.uri.toString() }) { photo ->
+                            val checked = photo.uri in selected
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked, { enabled ->
+                                    selected = if (enabled) selected + photo.uri else selected - photo.uri
+                                }, enabled = !exporting)
+                                PrintImage(photo, Modifier.width(82.dp))
+                                Column(Modifier.padding(start = 8.dp)) {
+                                    Text(android.text.format.DateFormat.format("HH:mm:ss", photo.dateMillis).toString(),
+                                        style = MaterialTheme.typography.labelMedium)
+                                    Text(photo.name, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
                         }
                     }
                 }
                 if (exporting) LinearProgressIndicator(Modifier.fillMaxWidth())
                 message?.let { Text(it) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { pdf.launch("Replay-Pack.pdf") }, enabled = selected.isNotEmpty() && !exporting) { Text("PDF") }
-                    FilledTonalButton(onClick = { zip.launch("Replay-Pack.zip") }, enabled = selected.isNotEmpty() && !exporting) { Text("ZIP") }
+                    Button(onClick = { pdf.launch("$safeName.pdf") }, enabled = canExport) { Text("PDF") }
+                    FilledTonalButton(onClick = { zip.launch("$safeName.zip") }, enabled = canExport) { Text("ZIP") }
                     TextButton(onClick = close, enabled = !exporting) { Text("Fechar") }
                 }
             }
