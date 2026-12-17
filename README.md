@@ -21,23 +21,29 @@ A captura usa H.264. A disponibilidade de cada perfil depende do codificador do 
 
 Escolha **Imagem grande** ou **Lista**. Toque na capa para reproduzir no app, use **Tela cheia** para ampliar ou escolha **Editar** e **Excluir** no player. No modo **Lista**, toque em **Selecionar clipes** para excluir vários de uma vez. Ao salvar pelo buraco negro, a capa automática usa o quadro da gravação no momento do toque. Durante a reprodução, **Usar quadro como capa** salva a imagem do ponto atual. Use **Renomear clipe** no editor para atualizar o nome na galeria. Use **Editar**, selecione um intervalo e toque em **Manter trecho**. Use **Prévia do trecho** para reproduzir somente o intervalo marcado no seletor. Repita para selecionar outros intervalos. Os trechos são unidos na ordem do vídeo original, incluindo o áudio quando disponível. **Salvar como cópia** guarda o original. **Substituir original** salva a edição e só então remove o arquivo antigo. Se o Android pedir autorização para remover o original e você cancelar, a edição fica disponível como cópia. **Excluir** remove o clipe selecionado do app e da galeria depois da confirmação.
 
-## Baixar e publicar
+## Baixar e atualizar
 
-Baixe **ReplayClips.apk** em [Releases](https://github.com/fractalxg/replay-clips-android/releases). Entre com uma conta que tenha acesso ao repositório privado.
+Baixe o APK assinado em [Releases](https://github.com/fractalxg/replay-clips-android/releases). **Opções → Atualizações** verifica a versão pública mais recente no GitHub. O rodapé mostra a versão instalada e oferece o botão **Atualizar** quando necessário. O Android pede confirmação para instalar.
 
-Para publicar uma nova versão a partir do commit atual, escolha uma tag inédita:
+As versões até v0.3.0 foram assinadas com chaves de depuração. O Android exige reinstalação para migrar à primeira versão com a chave de produção. Preserve as capturas da galeria e exporte os prints importantes antes da migração. As atualizações seguintes usam a mesma chave de produção.
 
-```sh
-git tag -a v0.3.0 -m "Replay Clips v0.2.27"
-git push origin v0.2.27
+## Publicação assinada
+
+Crie uma chave permanente com alias `replay-capturas` e guarde uma cópia protegida fora do Git. Exemplo com JDK 17:
+
+```powershell
+keytool -genkeypair -keystore replay-capturas.p12 -storetype PKCS12 -alias replay-capturas -keyalg RSA -keysize 3072 -validity 10000
+keytool -list -v -keystore replay-capturas.p12 -alias replay-capturas
 ```
 
-O workflow executa os testes unitários e o lint, compila e verifica a assinatura do APK antes de publicar o asset. A assinatura de depuração pode mudar entre releases. Se o Android exigir uma reinstalação, os vídeos publicados na galeria podem ser encontrados no app com **Localizar clipes de uma instalação anterior**.
+Em **Settings → Secrets and variables → Actions**, cadastre o Base64 do arquivo em `ANDROID_KEYSTORE_B64`, a senha em `ANDROID_STORE_PASSWORD` e o SHA-256 do certificado na **variável** `ANDROID_CERT_SHA256`. Use a impressão digital do certificado, não o hash do arquivo. A senha e a chave ficam fora do Git.
 
-Para compilar localmente, use JDK 17, Gradle 8.11.1 e Android SDK 35:
+Incremente `versionCode` em `app/build.gradle.kts` em cada versão e envie uma tag `vMAJOR.MINOR.PATCH`. O GitHub Actions compila, alinha, assina, verifica o certificado e publica `ReplayCapturas-MAJOR.MINOR.PATCH.apk`.
 
 ```sh
-gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
+git tag -a v0.3.1 -m "Replay Capturas v0.3.1"
+git push origin v0.3.1
 ```
 
 ## Prints e packs

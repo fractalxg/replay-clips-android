@@ -1,10 +1,11 @@
 name: Publicar APK
 on:
   push:
-    branches:
-      - 'release/v*'
     tags:
       - 'v*'
+    branches:
+      - 'release/v*'
+      - 'verify/updates'
 permissions:
   contents: write
 concurrency:
@@ -21,27 +22,52 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.11.1'
       - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"'
-      - name: Compilar e verificar APK
+      - name: Validar e compilar
         run: |
           release_tag="${GITHUB_REF_NAME#release/}"
-          [[ "$release_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug -PreleaseVersion="${release_tag#v}"
-          cp app/build/outputs/apk/debug/app-debug.apk ReplayClips.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify ReplayClips.apk
+          if [[ "$GITHUB_REF_NAME" == verify/updates ]]; then
+            ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
+          else
+            [[ "$release_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleRelease -PreleaseVersion="${release_tag#v}"
+          fi
+      - name: Assinar e verificar APK de produção
+        if: github.ref_name != 'verify/updates'
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          EXPECTED_CERT: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: |
+          : "${ANDROID_KEYSTORE_B64:?Configure o secret ANDROID_KEYSTORE_B64}"
+          : "${ANDROID_STORE_PASSWORD:?Configure o secret ANDROID_STORE_PASSWORD}"
+          : "${EXPECTED_CERT:?Configure a variável ANDROID_CERT_SHA256}"
+          release_tag="${GITHUB_REF_NAME#release/}"
+          out="ReplayCapturas-${release_tag#v}.apk"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          umask 077
+          keyfile="$(mktemp "$RUNNER_TEMP/replay-key.XXXXXX")"
+          trap 'rm -f "$keyfile"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_B64" | base64 --decode > "$keyfile"
+          "$tools/zipalign" -P 16 -f -v 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/replay-aligned.apk"
+          "$tools/apksigner" sign --ks "$keyfile" --ks-key-alias replay-capturas \
+            --ks-pass env:ANDROID_STORE_PASSWORD --key-pass env:ANDROID_STORE_PASSWORD --out "$out" "$RUNNER_TEMP/replay-aligned.apk"
+          "$tools/zipalign" -P 16 -c -v 4 "$out"
+          "$tools/apksigner" verify --verbose --print-certs "$out" | tee "$RUNNER_TEMP/replay-cert.txt"
+          actual="$(awk -F ': ' '/^Signer #1 certificate SHA-256 digest:/ { print $2 }' "$RUNNER_TEMP/replay-cert.txt")"
+          expected="$(printf '%s' "$EXPECTED_CERT" | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')"
+          [[ "$expected" =~ ^[0-9a-f]{64}$ && "$actual" == "$expected" ]]
       - name: Publicar
+        if: github.ref_name != 'verify/updates'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           release_tag="${GITHUB_REF_NAME#release/}"
+          apk="ReplayCapturas-${release_tag#v}.apk"
           if gh release view "$release_tag" >/dev/null 2>&1; then
-            if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-              gh release upload "$release_tag" ReplayClips.apk --clobber
-            fi
+            gh release upload "$release_tag" "$apk" --clobber
           elif [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            gh release create "$release_tag" ReplayClips.apk --verify-tag --generate-notes
+            gh release create "$release_tag" "$apk" --verify-tag --generate-notes
           else
-            gh release create "$release_tag" ReplayClips.apk --target "$GITHUB_SHA" --generate-notes
+            gh release create "$release_tag" "$apk" --target "$GITHUB_SHA" --generate-notes
           fi

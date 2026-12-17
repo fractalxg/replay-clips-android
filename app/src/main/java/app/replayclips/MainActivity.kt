@@ -35,6 +35,14 @@ import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
+    private var updateRequest by mutableLongStateOf(0L)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.isReplayUpdate(this)) updateRequest = android.os.SystemClock.elapsedRealtime()
+    }
+
     private var overlayForSession = false
     private val capture = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val consent = result.data
@@ -117,8 +125,12 @@ class MainActivity : ComponentActivity() {
         val renameUri = savedInstanceState?.getString("renameUri")?.let(Uri::parse)
         val renameName = savedInstanceState?.getString("renameName")
         pendingRename = if (renameUri != null && renameName != null) renameUri to renameName else null
+        if (savedInstanceState == null && intent.isReplayUpdate(this)) {
+            updateRequest = android.os.SystemClock.elapsedRealtime()
+        }
         enableEdgeToEdge()
         setContent {
+            val updates = rememberReplayUpdates(updateRequest)
             val status by CaptureService.status.collectAsState()
             val saved by CaptureService.saved.collectAsState()
             val clips by produceState(emptyList<Clip>(), refresh, saved) {
@@ -173,6 +185,10 @@ class MainActivity : ComponentActivity() {
                                 Text("Captura", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.tertiary)
                            }
                             item { CaptureSettings(options, overlayAllowed, saveOptions, ::openOverlaySettings) }
+                            item {
+                                Text("Atualizações", style = MaterialTheme.typography.titleLarge)
+                                TextButton(onClick = updates.check) { Text("Verificar atualizações") }
+                            }
                         } else {
                             item { CaptureHero(options, status) }
                             item {
@@ -254,6 +270,12 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
+                            }
+                        }
+                        if (!settingsTab) item {
+                            Text("Versão ${updates.version}", style = MaterialTheme.typography.labelMedium)
+                            updates.available?.let { tag ->
+                                FilledTonalButton(onClick = updates.install) { Text("Atualizar para $tag") }
                             }
                         }
                     }

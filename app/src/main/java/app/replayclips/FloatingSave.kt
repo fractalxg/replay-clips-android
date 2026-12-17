@@ -71,31 +71,71 @@ internal class FloatingSave(
         }
         val column = android.widget.LinearLayout(context).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFF241735.toInt())
-                cornerRadius = dp(16).toFloat()
-            }
-        }
-        listOf("Tirar print" to true, "Salvar clipe" to false).forEach { (title, print) ->
-            column.addView(android.widget.Button(context).apply {
-                text = title
-                isAllCaps = false
-                setOnClickListener {
-                    closeMenu()
-                    save(print)
-                }
+            addView(actionPill("Tirar print", true), android.widget.LinearLayout.LayoutParams(-1, dp(48)))
+            addView(actionPill("Salvar clipe", false), android.widget.LinearLayout.LayoutParams(-1, dp(48)).apply {
+                topMargin = dp(6)
             })
         }
-        val width = dp(138)
         val screen = button.resources.displayMetrics
-        val params = WindowManager.LayoutParams(width, WindowManager.LayoutParams.WRAP_CONTENT, layout.type,
-            layout.flags, PixelFormat.TRANSLUCENT).apply {
+        val width = dp(150).coerceAtMost(screen.widthPixels)
+        val height = dp(102)
+        val gap = dp(9)
+        val centerX = layout.x + layout.width / 2
+        val centerY = layout.y + layout.height / 2
+        val openRight = screen.widthPixels - (layout.x + layout.width) >= layout.x
+        val sideX = if (openRight) layout.x + layout.width + gap else layout.x - width - gap
+        val horizontalSpace = maxOf(layout.x, screen.widthPixels - layout.x - layout.width)
+        val params = WindowManager.LayoutParams(width, height, layout.type, layout.flags, PixelFormat.TRANSLUCENT).apply {
             gravity = layout.gravity
-            x = (if (layout.x + layout.width + width <= screen.widthPixels) layout.x + layout.width
-                else layout.x - width).coerceIn(0, (screen.widthPixels - width).coerceAtLeast(0))
-            y = layout.y.coerceIn(0, (screen.heightPixels - dp(100)).coerceAtLeast(0))
+            if (horizontalSpace >= width + gap) {
+                x = sideX
+                y = (centerY - height / 2).coerceIn(0, (screen.heightPixels - height).coerceAtLeast(0))
+            } else {
+                x = (centerX - width / 2).coerceIn(0, (screen.widthPixels - width).coerceAtLeast(0))
+                y = if (screen.heightPixels - layout.y - layout.height > layout.y) layout.y + layout.height + gap
+                    else (layout.y - height - gap).coerceAtLeast(0)
+                y = y.coerceIn(0, (screen.heightPixels - height).coerceAtLeast(0))
+            }
         }
         if (runCatching { windows.addView(column, params) }.isSuccess) menu = column
+    }
+
+    private fun actionPill(title: String, print: Boolean): View {
+        val accent = (if (print) currentPalette.highlight else currentPalette.accent).toInt()
+        val ink = 0xFF10091E.toInt()
+        val blend = androidx.core.graphics.ColorUtils::blendARGB
+        val pill = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+            intArrayOf(blend(ink, accent, 0.38f), blend(ink, currentPalette.base.toInt(), 0.20f))
+        ).apply {
+            cornerRadius = dp(24).toFloat()
+            setStroke(dp(1), accent)
+        }
+        return TextView(context).apply {
+            text = title
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), 0, dp(10), 0)
+            compoundDrawablePadding = dp(8)
+            setCompoundDrawablesRelative(CaptureActionGlyph(print, accent).apply {
+                setBounds(0, 0, dp(21), dp(21))
+            }, null, null, null)
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            setTypeface(typeface, Typeface.BOLD)
+            background = android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(blend(0x00000000, accent, 0.35f)), pill, null)
+            isFocusable = true
+            setOnClickListener {
+                closeMenu()
+                save(print)
+            }
+            accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.className = "android.widget.Button"
+                }
+            }
+        }
     }
 
     private fun closeMenu() {
