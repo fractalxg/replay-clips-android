@@ -17,7 +17,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 internal fun PanelHeader(settings: Boolean, toggle: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(if (settings) "Opções" else "Meus clipes", Modifier.weight(1f),
+        Text(if (settings) "Opções" else "Minhas capturas", Modifier.weight(1f),
             style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
         FilledTonalButton(onClick = toggle, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(if (settings) "Voltar" else "Opções")
@@ -32,7 +32,7 @@ internal fun CaptureHero(options: CaptureOptions, status: CaptureService.Status)
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("REPLAY CLIPS", style = MaterialTheme.typography.labelLarge, letterSpacing = 2.sp)
+                    Text("REPLAY CAPTURAS", style = MaterialTheme.typography.labelLarge, letterSpacing = 2.sp)
                     Text("${options.seconds} s", style = MaterialTheme.typography.displayLarge,
                         fontWeight = FontWeight.Black, letterSpacing = (-3).sp)
                     Text(options.quality.label, style = MaterialTheme.typography.labelMedium)
@@ -51,17 +51,18 @@ internal fun CaptureHero(options: CaptureOptions, status: CaptureService.Status)
 
 @Composable
 internal fun CaptureActions(status: CaptureService.Status, overlayAvailable: Boolean, start: () -> Unit,
-    startWithOverlay: () -> Unit, save: () -> Unit, stop: () -> Unit) {
+    startWithOverlay: () -> Unit, options: CaptureOptions, save: () -> Unit, print: () -> Unit, stop: () -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (status.active) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = save, enabled = !status.saving, modifier = Modifier.weight(1f)) { Text("Salvar clipe") }
+                if (options.clipsEnabled) Button(onClick = save, enabled = !status.saving, modifier = Modifier.weight(1f)) { Text("Salvar clipe") }
+                if (options.printsEnabled) Button(onClick = print, enabled = !status.saving, modifier = Modifier.weight(1f)) { Text("Tirar print") }
                 FilledTonalButton(onClick = stop, modifier = Modifier.weight(1f)) { Text("Parar captura") }
             }
         } else {
-            Button(onClick = start, enabled = !status.saving, modifier = Modifier.fillMaxWidth()) { Text("Iniciar captura") }
+            Button(onClick = start, enabled = !status.saving && (options.clipsEnabled || options.printsEnabled), modifier = Modifier.fillMaxWidth()) { Text("Iniciar captura") }
             if (overlayAvailable) {
-                FilledTonalButton(onClick = startWithOverlay, enabled = !status.saving, modifier = Modifier.fillMaxWidth()) {
+                FilledTonalButton(onClick = startWithOverlay, enabled = !status.saving && (options.clipsEnabled || options.printsEnabled), modifier = Modifier.fillMaxWidth()) {
                     Text("Iniciar com botão flutuante")
                 }
             }

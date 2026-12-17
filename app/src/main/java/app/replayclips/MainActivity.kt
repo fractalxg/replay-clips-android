@@ -124,6 +124,12 @@ class MainActivity : ComponentActivity() {
             val clips by produceState(emptyList<Clip>(), refresh, saved) {
                 value = withContext(Dispatchers.IO) { readClips() }
             }
+            val prints by produceState(emptyList<ScreenPrint>(), refresh, saved) {
+                value = withContext(Dispatchers.IO) { runCatching { ScreenPrints.list(this@MainActivity) }.getOrDefault(emptyList()) }
+            }
+            val screenPalette by CaptureService.screenPalette.collectAsState()
+            var showPrints by rememberSaveable { mutableStateOf(false) }
+            var photoPack by rememberSaveable { mutableStateOf(false) }
             var options by remember { mutableStateOf(CaptureOptions.read(this)) }
             val displayPreferences = remember { getSharedPreferences("clipLibrary", MODE_PRIVATE) }
             var compactClips by remember { mutableStateOf(displayPreferences.getBoolean("compact", false)) }
@@ -161,7 +167,7 @@ class MainActivity : ComponentActivity() {
                             item {
                                 Text("Aparência", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
                             }
-                            stickyHeader { BlackHolePreview(options, clips.firstOrNull()?.uri) }
+                            stickyHeader { BlackHolePreview(if (options.screenColors) options.copy(iconPalette = screenPalette ?: options.iconPalette) else options, clips.firstOrNull()?.uri) }
                             item { AppearanceSettings(options, saveOptions) }
                             item {
                                 Text("Captura", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.tertiary)
@@ -174,68 +180,85 @@ class MainActivity : ComponentActivity() {
                                     status, Build.VERSION.SDK_INT >= 34 && options.overlay && overlayAllowed,
                                     start = { begin(options, withOverlay = false) },
                                     startWithOverlay = { explainAppCapture = true },
+                                    options = options,
                                     save = { command(CaptureService.SAVE) },
+                                    print = { command(CaptureService.PRINT) },
                                     stop = { command(CaptureService.STOP) }
                                 )
                             }
                             item {
-                                Column {
-                                    Text("Clipes salvos", style = MaterialTheme.typography.titleLarge,
-                                        color = MaterialTheme.colorScheme.tertiary)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        FilterChip(selected = !compactClips, onClick = {
-                                            compactClips = false
-                                            selecting = false
-                                            selectedClips = emptySet()
-                                            displayPreferences.edit().putBoolean("compact", false).apply()
-                                        }, label = { Text("Imagem grande") }, leadingIcon = { LibraryIcon(LibraryGlyph.LARGE) })
-                                        FilterChip(selected = compactClips, onClick = {
-                                            compactClips = true
-                                            displayPreferences.edit().putBoolean("compact", true).apply()
-                                        }, label = { Text("Lista") }, leadingIcon = { LibraryIcon(LibraryGlyph.LIST) })
-                                    }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(selected = !showPrints, onClick = { showPrints = false }, label = { Text("Clipes") })
+                                    FilterChip(selected = showPrints, onClick = { showPrints = true }, label = { Text("Prints") })
                                 }
                             }
-                            if (compactClips && clips.isNotEmpty()) item {
-                                if (selecting) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        LibraryAction(LibraryGlyph.DELETE, "Excluir (${selectedClips.size})",
-                                            enabled = selectedClips.isNotEmpty()) { deletionBatch = selectedClips.toList() }
-                                        TextButton(onClick = {
-                                            selecting = false
-                                            selectedClips = emptySet()
-                                        }) { Text("Cancelar seleção") }
-                                    }
-                                } else {
-                                    TextButton(onClick = { selecting = true }) { Text("Selecionar clipes") }
+                            if (showPrints) {
+                                item {
+                                    Button(onClick = { photoPack = true }, enabled = prints.isNotEmpty()) { Text("Criar pack de fotos") }
                                 }
-                            }
-                            if (clips.isEmpty()) item { Text("Os clipes aparecem aqui e na galeria.") }
-                            items(clips, key = { it.uri.toString() }) { clip ->
-                                ClipCard(clip, compactClips, play = { playingUri = clip.uri.toString() },
-                                    edit = { editing = clip }, delete = { deleting = clip },
-                                    checked = clip.uri in selectedClips,
-                                    onSelect = if (compactClips && selecting) {
-                                        {
-                                            selectedClips = if (clip.uri in selectedClips) selectedClips - clip.uri
-                                                else selectedClips + clip.uri
+                                if (prints.isEmpty()) item { Text("Os prints salvos aparecem aqui e na galeria.") }
+                                items(prints, key = { it.uri.toString() }) { photo -> PrintCard(photo) }
+                            } else {
+                                item {
+                                    Column {
+                                        Text("Clipes salvos", style = MaterialTheme.typography.titleLarge,
+                                            color = MaterialTheme.colorScheme.tertiary)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            FilterChip(selected = !compactClips, onClick = {
+                                                compactClips = false
+                                                selecting = false
+                                                selectedClips = emptySet()
+                                                displayPreferences.edit().putBoolean("compact", false).apply()
+                                            }, label = { Text("Imagem grande") }, leadingIcon = { LibraryIcon(LibraryGlyph.LARGE) })
+                                            FilterChip(selected = compactClips, onClick = {
+                                                compactClips = true
+                                                displayPreferences.edit().putBoolean("compact", true).apply()
+                                            }, label = { Text("Lista") }, leadingIcon = { LibraryIcon(LibraryGlyph.LIST) })
                                         }
-                                    } else null
-                                )
-                            }
-                            item {
-                                val galleryPermissionGranted = refresh.let {
-                                    galleryPermissions().any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+                                    }
                                 }
-                                if (!galleryPermissionGranted) {
-                                    TextButton(onClick = { galleryAccess.launch(galleryPermissions()) }) {
-                                        Text("Localizar clipes de uma instalação anterior")
+                                if (compactClips && clips.isNotEmpty()) item {
+                                    if (selecting) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            LibraryAction(LibraryGlyph.DELETE, "Excluir (${selectedClips.size})",
+                                                enabled = selectedClips.isNotEmpty()) { deletionBatch = selectedClips.toList() }
+                                            TextButton(onClick = {
+                                                selecting = false
+                                                selectedClips = emptySet()
+                                            }) { Text("Cancelar seleção") }
+                                        }
+                                    } else {
+                                        TextButton(onClick = { selecting = true }) { Text("Selecionar clipes") }
+                                    }
+                                }
+                                if (clips.isEmpty()) item { Text("Os clipes aparecem aqui e na galeria.") }
+                                items(clips, key = { it.uri.toString() }) { clip ->
+                                    ClipCard(clip, compactClips, play = { playingUri = clip.uri.toString() },
+                                        edit = { editing = clip }, delete = { deleting = clip },
+                                        checked = clip.uri in selectedClips,
+                                        onSelect = if (compactClips && selecting) {
+                                            {
+                                                selectedClips = if (clip.uri in selectedClips) selectedClips - clip.uri
+                                                    else selectedClips + clip.uri
+                                            }
+                                        } else null
+                                    )
+                                }
+                                item {
+                                    val galleryPermissionGranted = refresh.let {
+                                        galleryPermissions().any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+                                    }
+                                    if (!galleryPermissionGranted) {
+                                        TextButton(onClick = { galleryAccess.launch(galleryPermissions()) }) {
+                                            Text("Localizar clipes de uma instalação anterior")
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
+                if (photoPack) PhotoPackDialog(prints) { photoPack = false }
                 if (explainAppCapture) {
                     AlertDialog(
                         onDismissRequest = { explainAppCapture = false },
@@ -498,7 +521,15 @@ class MainActivity : ComponentActivity() {
 private fun CaptureSettings(options: CaptureOptions, overlayAllowed: Boolean, change: (CaptureOptions) -> Unit, authorize: () -> Unit) {
     Surface(shape = panelCardShape) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Duração • ${options.seconds} s", style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text("Tirar prints", Modifier.weight(1f))
+                Switch(checked = options.printsEnabled, onCheckedChange = { change(options.copy(printsEnabled = it)) })
+            }
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text("Gravar a tela", Modifier.weight(1f))
+                Switch(checked = options.clipsEnabled, onCheckedChange = { change(options.copy(clipsEnabled = it)) })
+            }
+            Text("Duração do clipe • ${options.seconds} s", style = MaterialTheme.typography.titleMedium)
             Slider(value = options.seconds.toFloat(), valueRange = 5f..180f,
                 onValueChange = { change(options.copy(seconds = it.roundToInt())) })
             Text("De 5 segundos a 3 minutos")

@@ -18,7 +18,10 @@ internal data class CaptureOptions(
     val iconSizeDp: Int = 60,
     val orbitFrames: Boolean = true,
     val gravityRipple: Boolean = true,
-    val movingIcon: Boolean = false
+    val movingIcon: Boolean = false,
+    val clipsEnabled: Boolean = true,
+    val printsEnabled: Boolean = false,
+    val screenColors: Boolean = false
 ) {
     fun store(context: Context) {
         preferences(context).edit()
@@ -26,7 +29,9 @@ internal data class CaptureOptions(
             .putBoolean("audio", audio).putBoolean("overlay", overlay)
             .putString("appPalette", appPalette.name).putString("iconPalette", iconPalette.name)
             .putInt("iconSizeDp", iconSizeDp).putBoolean("orbitFrames", orbitFrames)
-            .putBoolean("gravityRipple", gravityRipple).putBoolean("movingIcon", movingIcon).apply()
+            .putBoolean("gravityRipple", gravityRipple).putBoolean("movingIcon", movingIcon)
+            .putBoolean("clipsEnabled", clipsEnabled).putBoolean("printsEnabled", printsEnabled)
+            .putBoolean("screenColors", screenColors).apply()
     }
 
     companion object {
@@ -50,7 +55,10 @@ internal data class CaptureOptions(
                 }).coerceIn(MIN_ICON_DP, MAX_ICON_DP),
                 orbitFrames = prefs.getBoolean("orbitFrames", true),
                 gravityRipple = prefs.getBoolean("gravityRipple", true),
-                movingIcon = prefs.getBoolean("movingIcon", false)
+                movingIcon = prefs.getBoolean("movingIcon", false),
+                clipsEnabled = prefs.getBoolean("clipsEnabled", true),
+                printsEnabled = prefs.getBoolean("printsEnabled", false),
+                screenColors = prefs.getBoolean("screenColors", false)
             )
         }
     }

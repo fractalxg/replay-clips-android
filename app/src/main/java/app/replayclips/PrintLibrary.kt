@@ -1,0 +1,125 @@
+package app.replayclips
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+internal fun PrintCard(photo: ScreenPrint) {
+    var viewing by remember { mutableStateOf(false) }
+    Surface(shape = panelCardShape) {
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            PrintImage(photo, Modifier.fillMaxWidth().clickable { viewing = true })
+            Text(photo.name, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+    if (viewing) Dialog(onDismissRequest = { viewing = false }) {
+        Surface(shape = panelCardShape) {
+            Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                PrintImage(photo, Modifier.fillMaxWidth(), large = true)
+                TextButton(onClick = { viewing = false }) { Text("Fechar") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrintImage(photo: ScreenPrint, modifier: Modifier, large: Boolean = false) {
+    val context = LocalContext.current
+    val frame by produceState<Bitmap?>(null, photo.uri, large) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.openInputStream(photo.uri)?.use {
+                    BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply {
+                        inSampleSize = if (large) 1 else 4
+                    })
+                }
+            }.getOrNull()
+        }
+    }
+    Box(modifier.aspectRatio(16f / 9f), contentAlignment = Alignment.Center) {
+        frame?.let {
+            Image(it.asImageBitmap(), contentDescription = "Print da partida",
+                modifier = Modifier.matchParentSize(), contentScale = ContentScale.Fit)
+        }
+    }
+}
+
+@Composable
+internal fun PhotoPackDialog(photos: List<ScreenPrint>, close: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var selected by remember { mutableStateOf(emptySet<android.net.Uri>()) }
+    var exporting by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    fun export(uri: android.net.Uri, pdf: Boolean) {
+        val targets = photos.filter { it.uri in selected }
+        if (targets.isEmpty()) return
+        exporting = true
+        message = null
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { ScreenPrints.export(context, uri, targets, pdf) }
+                message = "Pack exportado."
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                runCatching { withContext(Dispatchers.IO) { context.contentResolver.delete(uri, null, null) } }
+                message = "Não foi possível exportar o pack."
+            } finally {
+                exporting = false
+            }
+        }
+    }
+    val pdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
+        uri?.let { export(it, true) }
+    }
+    val zip = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        uri?.let { export(it, false) }
+    }
+    Dialog(onDismissRequest = { if (!exporting) close() }) {
+        Surface(shape = panelCardShape) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Criar pack de fotos", style = MaterialTheme.typography.titleLarge)
+                Text("${selected.size} selecionados")
+                LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                    items(photos, key = { it.uri.toString() }) { photo ->
+                        val checked = photo.uri in selected
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked, { enabled -> selected = if (enabled) selected + photo.uri else selected - photo.uri },
+                                enabled = !exporting)
+                            PrintImage(photo, Modifier.width(82.dp))
+                            Text(photo.name, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                if (exporting) LinearProgressIndicator(Modifier.fillMaxWidth())
+                message?.let { Text(it) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { pdf.launch("Replay-Pack.pdf") }, enabled = selected.isNotEmpty() && !exporting) { Text("PDF") }
+                    FilledTonalButton(onClick = { zip.launch("Replay-Pack.zip") }, enabled = selected.isNotEmpty() && !exporting) { Text("ZIP") }
+                    TextButton(onClick = close, enabled = !exporting) { Text("Fechar") }
+                }
+            }
+        }
+    }
+}

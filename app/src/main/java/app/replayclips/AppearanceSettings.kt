@@ -120,6 +120,10 @@ internal fun AppearanceSettings(options: CaptureOptions, change: (CaptureOptions
                 Text("Movimentação do buraco negro", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 Switch(checked = options.movingIcon, onCheckedChange = { change(options.copy(movingIcon = it)) })
             }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Usar três cores da tela", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Switch(checked = options.screenColors, onCheckedChange = { change(options.copy(screenColors = it)) })
+            }
             Text("Paleta do app", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (palette in AppPalette.entries) {

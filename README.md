@@ -1,4 +1,4 @@
-# Replay Clips
+# Replay Capturas
 
 App Android para salvar os últimos segundos de uma partida. Requer Android 10 ou superior. Usa Kotlin, Gradle, Jetpack Compose, MediaProjection e Media3.
 
@@ -28,7 +28,7 @@ Baixe **ReplayClips.apk** em [Releases](https://github.com/fractalxg/replay-clip
 Para publicar uma nova versão a partir do commit atual, escolha uma tag inédita:
 
 ```sh
-git tag -a v0.2.27 -m "Replay Clips v0.2.27"
+git tag -a v0.3.0 -m "Replay Clips v0.2.27"
 git push origin v0.2.27
 ```
 
@@ -39,3 +39,9 @@ Para compilar localmente, use JDK 17, Gradle 8.11.1 e Android SDK 35:
 ```sh
 gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
+
+## Prints e packs
+
+Em **Opções → Captura**, ative **Tirar prints**, **Gravar a tela** ou as duas ações. Com ambas ativas, toque no buraco negro para escolher a ação ao lado do botão. Os prints são salvos em PNG e aparecem em **Minhas capturas → Prints**. Em **Criar pack de fotos**, selecione as imagens e exporte um PDF de uma foto por página ou um ZIP com os PNGs.
+
+Em **Opções → Aparência**, **Usar três cores da tela** ajusta a cor do botão quando você realiza uma captura pelo buraco negro.

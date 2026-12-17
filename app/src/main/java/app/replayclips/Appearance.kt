@@ -42,12 +42,15 @@ internal enum class AppPalette(
     }
 }
 
-internal enum class Palette(val label: String, val base: Long, val accent: Long, val highlight: Long) {
-    NEBULA("Nebulosa", 0xFF9E59FF, 0xFFFF76CD, 0xFF60F3F5),
-    SOLAR("Solar", 0xFFFA7545, 0xFFFFB651, 0xFFFFEF81),
-    AURORA("Aurora", 0xFF29D993, 0xFF73F1B2, 0xFF77DCFF),
-    ELECTRIC("Elétrica", 0xFF527EFF, 0xFF62D6FF, 0xFFE898FF),
-    DAWN("Alvorada clara", 0xFF694BD0, 0xFFDE63A0, 0xFF27BFCF)
+internal data class Palette(val name: String, val label: String, val base: Long, val accent: Long, val highlight: Long) {
+    companion object {
+        val NEBULA = Palette("NEBULA", "Nebulosa", 0xFF9E59FF, 0xFFFF76CD, 0xFF60F3F5)
+        val entries = listOf(NEBULA,
+            Palette("SOLAR", "Solar", 0xFFFA7545, 0xFFFFB651, 0xFFFFEF81),
+            Palette("AURORA", "Aurora", 0xFF29D993, 0xFF73F1B2, 0xFF77DCFF),
+            Palette("ELECTRIC", "Elétrica", 0xFF527EFF, 0xFF62D6FF, 0xFFE898FF),
+            Palette("DAWN", "Alvorada clara", 0xFF694BD0, 0xFFDE63A0, 0xFF27BFCF))
+    }
 }
 
 internal const val MIN_ICON_DP = 36

@@ -32,7 +32,7 @@ internal class FloatingSave(
     palette: Palette,
     sizeDp: Int,
     initialMovement: Boolean,
-    save: () -> Unit
+    private val save: (Boolean) -> Unit
 ) {
     private val windows = context.getSystemService(WindowManager::class.java)
     private val density = context.resources.displayMetrics.density
@@ -51,10 +51,58 @@ internal class FloatingSave(
     private val button = BlackHole(context, palette).apply {
         contentDescription = "Salvar clipe"
         isFocusable = true
-        setOnClickListener { save() }
+        setOnClickListener { chooseAction() }
     }
     private var feedback: TextView? = null
+    private var menu: android.widget.LinearLayout? = null
+    private var savedText = "CLIPE SALVO!"
     private var currentPalette = palette
+
+    private fun chooseAction() {
+        if (saving) return
+        if (menu != null) {
+            closeMenu()
+            return
+        }
+        val options = CaptureOptions.read(context)
+        if (!(options.clipsEnabled && options.printsEnabled)) {
+            if (options.clipsEnabled || options.printsEnabled) save(options.printsEnabled)
+            return
+        }
+        val column = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFF241735.toInt())
+                cornerRadius = dp(16).toFloat()
+            }
+        }
+        listOf("Tirar print" to true, "Salvar clipe" to false).forEach { (title, print) ->
+            column.addView(android.widget.Button(context).apply {
+                text = title
+                isAllCaps = false
+                setOnClickListener {
+                    closeMenu()
+                    save(print)
+                }
+            })
+        }
+        val width = dp(138)
+        val screen = button.resources.displayMetrics
+        val params = WindowManager.LayoutParams(width, WindowManager.LayoutParams.WRAP_CONTENT, layout.type,
+            layout.flags, PixelFormat.TRANSLUCENT).apply {
+            gravity = layout.gravity
+            x = (if (layout.x + layout.width + width <= screen.widthPixels) layout.x + layout.width
+                else layout.x - width).coerceIn(0, (screen.widthPixels - width).coerceAtLeast(0))
+            y = layout.y.coerceIn(0, (screen.heightPixels - dp(100)).coerceAtLeast(0))
+        }
+        if (runCatching { windows.addView(column, params) }.isSuccess) menu = column
+    }
+
+    private fun closeMenu() {
+        val view = menu ?: return
+        menu = null
+        runCatching { windows.removeViewImmediate(view) }
+    }
     private var goldOnSave = false
     private var ripple: GravityRipple? = null
     private val reveal = Runnable { showSavedLabel() }
@@ -70,7 +118,7 @@ internal class FloatingSave(
     private val motion = object : Runnable {
         override fun run() {
             if (!moving || !button.isAttachedToWindow) return
-            if (!touching && !saving && SystemClock.uptimeMillis() >= resumeAt) {
+            if (!touching && !saving && menu == null && SystemClock.uptimeMillis() >= resumeAt) {
                 moveButton()
             }
             if (moving) button.postDelayed(this, 40L)
@@ -158,7 +206,8 @@ internal class FloatingSave(
         if (view.isAttachedToWindow) windows.removeViewImmediate(view)
     }
 
-    fun finishSaving(saved: Boolean, frames: List<Bitmap> = emptyList()) {
+    fun finishSaving(saved: Boolean, frames: List<Bitmap> = emptyList(), print: Boolean = false) {
+        savedText = if (print) "PRINT SALVO!" else "CLIPE SALVO!"
         if (!button.isAttachedToWindow) return
         val revealDelay = button.finishSaving(saved, frames)
         saving = false
@@ -191,6 +240,7 @@ internal class FloatingSave(
                     val dy = event.rawY - touchY
                     dragging = dragging || abs(dx) > slop || abs(dy) > slop
                     if (dragging) {
+                        closeMenu()
                         button.drag(event.rawX - lastDragX)
                         val screen = view.resources.displayMetrics
                         layout.x = (startX + dx.roundToInt()).coerceIn(0, (screen.widthPixels - layout.width).coerceAtLeast(0))
@@ -237,7 +287,7 @@ internal class FloatingSave(
                 .coerceIn(0, (context.resources.displayMetrics.heightPixels - height).coerceAtLeast(0))
         }
         val label = TextView(context).apply {
-            text = "CLIPE SALVO!"
+            text = savedText
             background = null
             gravity = Gravity.CENTER
             textSize = 18f
@@ -277,6 +327,7 @@ internal class FloatingSave(
 
     fun close() {
         updateMotion(false)
+        closeMenu()
         clearGravityRipple()
         button.removeCallbacks(reveal)
         clearFeedback()

@@ -65,9 +65,9 @@ class CaptureService : Service() {
 
     private val capturePreferences by lazy { CaptureOptions.preferences(this) }
     private val appearanceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == "iconPalette" || key == "iconSizeDp" || key == "movingIcon") {
+        if (key == "iconPalette" || key == "iconSizeDp" || key == "movingIcon" || key == "screenColors") {
             val options = CaptureOptions.read(this)
-            runCatching { overlay?.updateAppearance(options.iconPalette, options.iconSizeDp, options.movingIcon) }
+            runCatching { overlay?.updateAppearance(activePalette(options), options.iconSizeDp, options.movingIcon) }
                 .onFailure { Log.w(TAG, "Não foi possível atualizar o botão flutuante", it) }
         }
     }
@@ -83,6 +83,7 @@ class CaptureService : Service() {
         when (intent?.action) {
             START -> if (!recording) startCapture(intent)
             SAVE -> if (recording && !saving) save()
+            PRINT -> if (recording && !saving) save(print = true)
             STOP -> finish("Captura encerrada")
         }
         if (!recording && !saving) stopSelf(startId)
@@ -143,8 +144,8 @@ class CaptureService : Service() {
                 intent.getBooleanExtra(SESSION_OVERLAY, false) && Settings.canDrawOverlays(this)
             ) {
                 runCatching {
-                    val view = FloatingSave(this, options.iconPalette, options.iconSizeDp, options.movingIcon) {
-                        if (recording && !saving) save(fromOverlay = true)
+                    val view = FloatingSave(this, activePalette(options), options.iconSizeDp, options.movingIcon) { print ->
+                        if (recording && !saving) save(fromOverlay = true, print = print)
                     }
                     overlay = view
                     view.show()
@@ -219,7 +220,12 @@ class CaptureService : Service() {
         finish("A captura parou. Confira o espaço disponível no aparelho.")
     }
 
-    private fun save(fromOverlay: Boolean = false) {
+    private fun activePalette(options: CaptureOptions): Palette =
+        if (options.screenColors) sampledPalette.value ?: options.iconPalette else options.iconPalette
+
+    private fun save(fromOverlay: Boolean = false, print: Boolean = false) {
+        val options = CaptureOptions.read(this)
+        if (print && !options.printsEnabled || !print && !options.clipsEnabled) return
         val feedbackOverlay = overlay
         val video = videoFormat ?: return waitForVideo()
         val audio = audioFormat
@@ -227,48 +233,60 @@ class CaptureService : Service() {
         val snapshot = buffer.snapshot(audio != null)
         if (snapshot.isEmpty()) return waitForVideo()
         saving = true
-        val options = CaptureOptions.read(this)
         runCatching { feedbackOverlay?.startSaving(showGoldenWave = fromOverlay && options.gravityRipple) }
         val rippleOrigin = if (fromOverlay && options.gravityRipple) feedbackOverlay?.gravityOrigin() else null
-        update("Salvando clipe…")
+        update(if (print) "Salvando print…" else "Salvando clipe…")
         val includeFrames = feedbackOverlay != null && options.orbitFrames &&
             android.animation.ValueAnimator.areAnimatorsEnabled()
         writer.execute {
-            if (rippleOrigin != null) {
-                val frame = runCatching { readRippleFrame(snapshot, video) }
-                    .onFailure { Log.w(TAG, "Quadro de refração indisponível", it) }.getOrNull()
+            val sampleColors = fromOverlay && options.screenColors
+            val frame = if (rippleOrigin != null || sampleColors || print) {
+                runCatching { readRippleFrame(snapshot, video, if (print) options.quality.width else 640,
+                    if (print) options.quality.height else 360) }.getOrNull()
+            } else null
+            val extracted = if (sampleColors && frame != null) colorsFromFrame(frame) else null
+            if (rippleOrigin != null || extracted != null) {
                 main.post {
-                    if (recording && overlay === feedbackOverlay && CaptureOptions.read(this).gravityRipple) {
+                    if (extracted != null && recording && overlay === feedbackOverlay) {
+                        sampledPalette.value = extracted
+                        val current = CaptureOptions.read(this)
+                        overlay?.updateAppearance(activePalette(current), current.iconSizeDp, current.movingIcon)
+                    }
+                    if (rippleOrigin != null && recording && overlay === feedbackOverlay && CaptureOptions.read(this).gravityRipple) {
                         runCatching { feedbackOverlay?.showGravityRipple(rippleOrigin, frame) }
                             .onFailure { Log.w(TAG, "Ondulação indisponível", it) }
                     }
                 }
             }
-            val result = runCatching { export(snapshot, video, audio) }
-            val coverUri = if (fromOverlay) result.getOrNull()?.takeIf { uri ->
+            val printResult = if (print) runCatching { ScreenPrints.save(this, checkNotNull(frame)) } else null
+            val result = if (!print) runCatching { export(snapshot, video, audio) } else null
+            val failure = printResult?.exceptionOrNull() ?: result?.exceptionOrNull()
+            val success = printResult?.isSuccess ?: (result?.isSuccess == true)
+            val coverUri = if (fromOverlay) result?.getOrNull()?.takeIf { uri ->
                 val lastVideoTime = snapshot.last { !it.audio }.time
                 val positionMs = (lastVideoTime - snapshot.first().time).coerceAtLeast(0L) / 1000
                 runCatching { writeClipCover(this, uri, positionMs) }
                     .onFailure { Log.w(TAG, "Capa automática indisponível", it) }
                     .isSuccess
             } else null
-            val frames = if (includeFrames) result.getOrNull()?.let { OrbitFrames.read(this, it) }.orEmpty()
+            val frames = if (includeFrames) result?.getOrNull()?.let { OrbitFrames.read(this, it) }.orEmpty()
                 else emptyList()
             main.post {
                 buffer.releaseSnapshot()
                 saving = false
-                if (result.isSuccess) {
+                if (success) {
                     coverUri?.let(::notifyCoverChanged)
                     clipCount.value++
                     runCatching {
                         val feedbackFrames = if (CaptureOptions.read(this).orbitFrames) frames else emptyList()
-                        feedbackOverlay?.finishSaving(saved = true, frames = feedbackFrames)
+                        feedbackOverlay?.finishSaving(saved = true, frames = feedbackFrames, print = print)
                     }
                 } else {
                     runCatching { feedbackOverlay?.finishSaving(saved = false) }
-                    Log.e(TAG, "Falha ao exportar clipe", result.exceptionOrNull())
+                    Log.e(TAG, "Falha ao exportar clipe", failure)
                 }
-                val message = if (result.isSuccess) "Clipe salvo na galeria" else "Não foi possível salvar o clipe."
+                val media = if (print) "print" else "clipe"
+                val message = if (success) "${media.replaceFirstChar { it.uppercaseChar() }} salvo na galeria" else "Não foi possível salvar o $media."
                 Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
                 if (!destroyed && recording) update("$message • $sessionMessage")
                 if (!destroyed && !recording) {
@@ -284,7 +302,7 @@ class CaptureService : Service() {
         Toast.makeText(this, "Aguarde o início da captura.", Toast.LENGTH_SHORT).show()
     }
 
-    private fun readRippleFrame(snapshot: List<ReplayBuffer.Sample>, video: MediaFormat): Bitmap? {
+    private fun readRippleFrame(snapshot: List<ReplayBuffer.Sample>, video: MediaFormat, width: Int, height: Int): Bitmap? {
         val samples = snapshot.filterNot { it.audio }
         val key = samples.dropLast(1).indexOfLast { it.key }.coerceAtLeast(0)
         val recent = samples.subList(key, samples.size)
@@ -298,7 +316,7 @@ class CaptureService : Service() {
             try {
                 decoder.setDataSource(file.absolutePath)
                 return decoder.getScaledFrameAtTime(recent.last().time - recent.first().time,
-                    MediaMetadataRetriever.OPTION_CLOSEST, 640, 360)
+                    MediaMetadataRetriever.OPTION_CLOSEST, width, height)
             } finally {
                 decoder.release()
             }
@@ -346,13 +364,16 @@ class CaptureService : Service() {
         val pendingFlags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), pendingFlags)
         val saveClip = PendingIntent.getService(this, 1, Intent(this, CaptureService::class.java).setAction(SAVE), pendingFlags)
+        val print = PendingIntent.getService(this, 3, Intent(this, CaptureService::class.java).setAction(PRINT), pendingFlags)
         val stop = PendingIntent.getService(this, 2, Intent(this, CaptureService::class.java).setAction(STOP), pendingFlags)
         val builder = Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.presence_video_online)
             .setContentTitle("Replay Clips").setContentText(message).setContentIntent(open)
             .setOnlyAlertOnce(true).setOngoing(true)
         if (!saving) {
-            builder.addAction(Notification.Action.Builder(null, "Salvar clipe", saveClip).build())
+            val options = CaptureOptions.read(this)
+            if (options.clipsEnabled) builder.addAction(Notification.Action.Builder(null, "Salvar clipe", saveClip).build())
+            if (options.printsEnabled) builder.addAction(Notification.Action.Builder(null, "Tirar print", print).build())
             builder.addAction(Notification.Action.Builder(null, "Parar", stop).build())
         }
         return builder.build()
@@ -422,6 +443,9 @@ class CaptureService : Service() {
         private const val NOTIFICATION_ID = 1
         private val currentStatus = MutableStateFlow(Status("Captura desligada"))
         val status = currentStatus.asStateFlow()
+        const val PRINT = "app.replayclips.PRINT"
+        private val sampledPalette = MutableStateFlow<Palette?>(null)
+        internal val screenPalette = sampledPalette.asStateFlow()
         private val clipCount = MutableStateFlow(0)
         val saved = clipCount.asStateFlow()
     }

@@ -1,6 +1,8 @@
 name: Publicar APK
 on:
   push:
+    branches:
+      - 'release/v*'
     tags:
       - 'v*'
 permissions:
@@ -24,15 +26,22 @@ jobs:
       - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"'
       - name: Compilar e verificar APK
         run: |
-          gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug -PreleaseVersion="${GITHUB_REF_NAME#v}"
+          release_tag="${GITHUB_REF_NAME#release/}"
+          [[ "$release_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug -PreleaseVersion="${release_tag#v}"
           cp app/build/outputs/apk/debug/app-debug.apk ReplayClips.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify ReplayClips.apk
       - name: Publicar
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" ReplayClips.apk --clobber
+          release_tag="${GITHUB_REF_NAME#release/}"
+          if gh release view "$release_tag" >/dev/null 2>&1; then
+            if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+              gh release upload "$release_tag" ReplayClips.apk --clobber
+            fi
+          elif [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            gh release create "$release_tag" ReplayClips.apk --verify-tag --generate-notes
           else
-            gh release create "$GITHUB_REF_NAME" ReplayClips.apk --verify-tag --generate-notes
+            gh release create "$release_tag" ReplayClips.apk --target "$GITHUB_SHA" --generate-notes
           fi
