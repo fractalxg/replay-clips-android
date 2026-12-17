@@ -140,7 +140,7 @@ class CaptureService : Service() {
                     sessionMessage += " • sem permissão de áudio"
                 }
             }
-            if (Build.VERSION.SDK_INT >= 34 && options.overlay &&
+            if (Build.VERSION.SDK_INT >= 34 &&
                 intent.getBooleanExtra(SESSION_OVERLAY, false) && Settings.canDrawOverlays(this)
             ) {
                 runCatching {

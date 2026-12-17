@@ -54,6 +54,10 @@ class MainActivity : ComponentActivity() {
             })
         }
     }
+    private val overlayPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (Settings.canDrawOverlays(this)) begin(CaptureOptions.read(this), withOverlay = true)
+        else message("Autorize a sobreposição para abrir o botão flutuante.")
+    }
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         requestCapture()
     }
@@ -129,6 +133,11 @@ class MainActivity : ComponentActivity() {
             updateRequest = android.os.SystemClock.elapsedRealtime()
         }
         enableEdgeToEdge()
+        if (savedInstanceState == null && updateRequest == 0L && !CaptureService.status.value.active) {
+            window.decorView.post {
+                if (!isFinishing && !CaptureService.status.value.active) openCapture(CaptureOptions.read(this))
+            }
+        }
         setContent {
             val updates = rememberReplayUpdates(updateRequest)
             val status by CaptureService.status.collectAsState()
@@ -160,9 +169,7 @@ class MainActivity : ComponentActivity() {
             var deleting by remember { mutableStateOf<Clip?>(null) }
             var exporting by remember { mutableStateOf(false) }
             var settingsTab by rememberSaveable { mutableStateOf(false) }
-            var explainAppCapture by remember { mutableStateOf(false) }
             val scope = rememberCoroutineScope()
-            val overlayAllowed = remember(refresh) { Settings.canDrawOverlays(this) }
             val saveOptions: (CaptureOptions) -> Unit = { next ->
                 options = next
                 next.store(this@MainActivity)
@@ -197,7 +204,7 @@ class MainActivity : ComponentActivity() {
                             item {
                                 Text("Captura", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.tertiary)
                            }
-                            item { CaptureSettings(options, overlayAllowed, saveOptions, ::openOverlaySettings) }
+                            item { CaptureSettings(options, saveOptions) }
                             item {
                                 Text("Atualizações", style = MaterialTheme.typography.titleLarge)
                                 TextButton(onClick = updates.check) { Text("Verificar atualizações") }
@@ -205,15 +212,12 @@ class MainActivity : ComponentActivity() {
                         } else {
                             item { CaptureHero(if (options.screenColors) options.copy(iconPalette = screenPalette ?: options.iconPalette) else options, status) }
                             item {
-                                CaptureActions(
-                                    status, Build.VERSION.SDK_INT >= 34 && options.overlay && overlayAllowed,
-                                    start = { begin(options, withOverlay = false) },
-                                    startWithOverlay = { explainAppCapture = true },
-                                    options = options,
-                                    save = { command(CaptureService.SAVE) },
-                                    print = { command(CaptureService.PRINT) },
-                                    stop = { command(CaptureService.STOP) }
-                                )
+                                CaptureActions(status, options, start = { openCapture(options) },
+                                    stop = { command(CaptureService.STOP) })
+                                if (!status.active && Build.VERSION.SDK_INT >= 34) {
+                                    Text("No seletor do Android, escolha Um app para capturar sem a sobreposição.",
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
                             }
                             item {
                                 Column {
@@ -297,24 +301,6 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 if (photoPack) PhotoPackDialog(prints) { photoPack = false }
-                if (explainAppCapture) {
-                    AlertDialog(
-                        onDismissRequest = { explainAppCapture = false },
-                        title = { Text("Capturar apenas o jogo") },
-                        text = {
-                            Text("No seletor do Android, escolha Um app e selecione Fortnite. Para capturar a tela inteira, use Iniciar captura e salve pela notificação.")
-                        },
-                        confirmButton = {
-                            TextButton(onClick = {
-                                explainAppCapture = false
-                                begin(options, withOverlay = true)
-                            }) { Text("Abrir seletor") }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { explainAppCapture = false }) { Text("Cancelar") }
-                        }
-                    )
-                }
                 deleting?.let { clip ->
                     AlertDialog(
                         onDismissRequest = { deleting = null },
@@ -406,10 +392,18 @@ class MainActivity : ComponentActivity() {
         capture.launch(manager.createScreenCaptureIntent())
     }
 
-    private fun openOverlaySettings() {
-        runCatching {
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-        }.onFailure { message("Permita a sobreposição nas configurações do Android.") }
+    private fun openCapture(options: CaptureOptions) {
+        if (!options.clipsEnabled && !options.printsEnabled) return
+        if (Build.VERSION.SDK_INT < 34) {
+            begin(options, withOverlay = false)
+        } else if (Settings.canDrawOverlays(this)) {
+            begin(options, withOverlay = true)
+        } else {
+            runCatching {
+                overlayPermission.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")))
+            }.onFailure { message("Abra as configurações do Android e permita a sobreposição.") }
+        }
     }
 
     private fun galleryPermissions(): Array<String> = when {
@@ -556,7 +550,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun CaptureSettings(options: CaptureOptions, overlayAllowed: Boolean, change: (CaptureOptions) -> Unit, authorize: () -> Unit) {
+private fun CaptureSettings(options: CaptureOptions, change: (CaptureOptions) -> Unit) {
     Surface(shape = panelCardShape) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -581,21 +575,7 @@ private fun CaptureSettings(options: CaptureOptions, overlayAllowed: Boolean, ch
                 Text("Áudio interno do jogo", Modifier.padding(top = 12.dp))
                 Switch(options.audio, { change(options.copy(audio = it)) })
             }
-            if (Build.VERSION.SDK_INT >= 34) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Botão flutuante", Modifier.padding(top = 12.dp))
-                    Switch(options.overlay, {
-                        change(options.copy(overlay = it))
-                        if (it && !overlayAllowed) authorize()
-                    })
-                }
-                Text("Use o botão flutuante ao compartilhar apenas o jogo.")
-                if (options.overlay && !overlayAllowed) {
-                    TextButton(onClick = authorize) { Text("Permitir botão sobre outros apps") }
-                }
-            } else {
-                Text("Salve clipes pela notificação de captura.")
-            }
+            if (Build.VERSION.SDK_INT < 34) Text("Salve pela notificação de captura.")
         }
     }
 }

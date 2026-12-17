@@ -55,22 +55,12 @@ internal fun CaptureHero(options: CaptureOptions, status: CaptureService.Status)
 }
 
 @Composable
-internal fun CaptureActions(status: CaptureService.Status, overlayAvailable: Boolean, start: () -> Unit,
-    startWithOverlay: () -> Unit, options: CaptureOptions, save: () -> Unit, print: () -> Unit, stop: () -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (status.active) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (options.clipsEnabled) Button(onClick = save, enabled = !status.saving, modifier = Modifier.weight(1f)) { Text("Salvar clipe") }
-                if (options.printsEnabled) Button(onClick = print, enabled = !status.saving, modifier = Modifier.weight(1f)) { Text("Tirar print") }
-                FilledTonalButton(onClick = stop, modifier = Modifier.weight(1f)) { Text("Parar captura") }
-            }
-        } else {
-            Button(onClick = start, enabled = !status.saving && (options.clipsEnabled || options.printsEnabled), modifier = Modifier.fillMaxWidth()) { Text("Iniciar captura") }
-            if (overlayAvailable) {
-                FilledTonalButton(onClick = startWithOverlay, enabled = !status.saving && (options.clipsEnabled || options.printsEnabled), modifier = Modifier.fillMaxWidth()) {
-                    Text("Iniciar com botão flutuante")
-                }
-            }
-        }
+internal fun CaptureActions(status: CaptureService.Status, options: CaptureOptions, start: () -> Unit, stop: () -> Unit) {
+    Button(
+        onClick = if (status.active) stop else start,
+        enabled = status.active || !status.saving && (options.clipsEnabled || options.printsEnabled),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(if (status.active) "Fechar captura" else "Abrir captura")
     }
 }

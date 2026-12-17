@@ -12,7 +12,6 @@ internal data class CaptureOptions(
     val seconds: Int = 30,
     val quality: VideoQuality = VideoQuality.MEDIUM,
     val audio: Boolean = true,
-    val overlay: Boolean = false,
     val appPalette: AppPalette = AppPalette.LAVANDA,
     val iconPalette: Palette = Palette.NEBULA,
     val iconSizeDp: Int = 60,
@@ -26,7 +25,7 @@ internal data class CaptureOptions(
     fun store(context: Context) {
         preferences(context).edit()
             .putInt("seconds", seconds).putString("quality", quality.name)
-            .putBoolean("audio", audio).putBoolean("overlay", overlay)
+            .putBoolean("audio", audio)
             .putString("appPalette", appPalette.name).putString("iconPalette", iconPalette.name)
             .putInt("iconSizeDp", iconSizeDp).putBoolean("orbitFrames", orbitFrames)
             .putBoolean("gravityRipple", gravityRipple).putBoolean("movingIcon", movingIcon)
@@ -44,7 +43,6 @@ internal data class CaptureOptions(
                 seconds = prefs.getInt("seconds", 30).coerceIn(5, 180),
                 quality = VideoQuality.entries.firstOrNull { it.name == prefs.getString("quality", null) } ?: VideoQuality.MEDIUM,
                 audio = prefs.getBoolean("audio", true),
-                overlay = prefs.getBoolean("overlay", false),
                 appPalette = AppPalette.fromPreference(prefs.getString("appPalette", null)),
                 iconPalette = (Palette.entries + ScreenPalettes.read(context)).firstOrNull {
                     it.name == prefs.getString("iconPalette", null)
