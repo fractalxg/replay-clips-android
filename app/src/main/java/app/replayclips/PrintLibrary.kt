@@ -24,12 +24,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun PrintCard(photo: ScreenPrint) {
+internal fun PrintCard(photo: ScreenPrint, compact: Boolean) {
     var viewing by remember { mutableStateOf(false) }
     Surface(shape = panelCardShape) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
-            PrintImage(photo, Modifier.fillMaxWidth().clickable { viewing = true })
-            Text(photo.name, style = MaterialTheme.typography.labelMedium)
+            if (compact) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f)) { PrintDetails(photo) }
+                    PrintImage(photo, Modifier.width(96.dp).clickable { viewing = true })
+                }
+            } else {
+                PrintImage(photo, Modifier.fillMaxWidth().clickable { viewing = true }, large = true)
+                PrintDetails(photo)
+            }
         }
     }
     if (viewing) Dialog(onDismissRequest = { viewing = false }) {
@@ -40,6 +47,28 @@ internal fun PrintCard(photo: ScreenPrint) {
             }
         }
     }
+}
+
+internal sealed interface LibraryCapture {
+    val key: String
+    val dateMillis: Long
+
+    data class Video(val value: Clip) : LibraryCapture {
+        override val key get() = value.uri.toString()
+        override val dateMillis get() = value.dateMillis
+    }
+
+    data class Photo(val value: ScreenPrint) : LibraryCapture {
+        override val key get() = value.uri.toString()
+        override val dateMillis get() = value.dateMillis
+    }
+}
+
+@Composable
+private fun PrintDetails(photo: ScreenPrint) {
+    Text(photo.name, style = MaterialTheme.typography.titleSmall)
+    Text("Print • ${android.text.format.DateFormat.format("dd/MM/yy HH:mm", photo.dateMillis)}",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable

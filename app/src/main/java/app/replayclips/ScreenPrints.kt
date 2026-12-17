@@ -14,7 +14,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.math.abs
 
-internal data class ScreenPrint(val uri: Uri, val name: String)
+internal data class ScreenPrint(val uri: Uri, val name: String, val dateMillis: Long)
 
 internal object ScreenPrints {
     private const val DIRECTORY = "Pictures/ReplayClips/"
@@ -43,10 +43,10 @@ internal object ScreenPrints {
     fun list(context: Context): List<ScreenPrint> {
         val id = MediaStore.Images.Media._ID
         val name = MediaStore.Images.Media.DISPLAY_NAME
-        return context.contentResolver.query(collection, arrayOf(id, name),
+        return context.contentResolver.query(collection, arrayOf(id, name, MediaStore.Images.Media.DATE_ADDED),
             "relative_path = ? AND is_pending = 0", arrayOf(DIRECTORY), "date_added DESC, _id DESC")
             ?.use { cursor -> buildList {
-                while (cursor.moveToNext()) add(ScreenPrint(ContentUris.withAppendedId(collection, cursor.getLong(0)), cursor.getString(1)))
+                while (cursor.moveToNext()) add(ScreenPrint(ContentUris.withAppendedId(collection, cursor.getLong(0)), cursor.getString(1), cursor.getLong(2) * 1000))
             } }.orEmpty()
     }
 
