@@ -208,8 +208,18 @@ class MainActivity : ComponentActivity() {
                             item {
                                 Text("Atualizações", style = MaterialTheme.typography.titleLarge)
                                 TextButton(onClick = updates.check) { Text("Verificar atualizações") }
+                                updates.available?.let { tag ->
+                                    Button(onClick = updates.install) { Text("Baixar e instalar $tag") }
+                                }
                             }
                         } else {
+                            updates.available?.let { tag ->
+                                item {
+                                    Button(onClick = updates.install, modifier = Modifier.fillMaxWidth()) {
+                                        Text("Baixar e instalar $tag")
+                                    }
+                                }
+                            }
                             item { CaptureHero(if (options.screenColors) options.copy(iconPalette = screenPalette ?: options.iconPalette) else options, status) }
                             item {
                                 CaptureActions(status, options, start = { openCapture(options) },

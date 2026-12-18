@@ -42,8 +42,8 @@ Incremente `versionCode` em `app/build.gradle.kts` em cada versão e envie uma t
 
 ```sh
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
-git tag -a v0.3.4 -m "Replay Capturas v0.3.4"
-git push origin v0.3.4
+git tag -a v0.3.5 -m "Replay Capturas v0.3.5"
+git push origin v0.3.5
 ```
 
 ## Biblioteca de capturas
@@ -61,3 +61,7 @@ Em **Aparência**, **Usar três cores da tela** amostra o quadro mais recente qu
 ## Captura de tela inteira e retângulo preto
 
 Ao abrir o app, o Replay solicita autorização para capturar. Use **Abrir captura** para tentar de novo ou **Fechar captura** para encerrar. Para usar o botão flutuante e excluir a sobreposição do vídeo, escolha **Um app** no seletor do Android. Uma superfície protegida pode ser renderizada em preto ao compartilhar a tela inteira. Use **Gravar tela** na página principal para capturar sem o botão flutuante. Salve clipes ou prints pela notificação. Em **Configurações → Captura**, escolha um atraso de 0 a 10 segundos para os prints. Durante um print o app oculta brevemente a sobreposição antes de ler o quadro. [MediaProjection](https://developer.android.com/media/grow/media-projection) · [Código do Android](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android12-release/core/java/android/view/SurfaceControl.java)
+
+### Resolução e orientação
+
+Em **Configurações → Captura**, escolha **Resolução da tela** para capturar na maior dimensão compatível com o codificador do aparelho. Os perfis limitados continuam disponíveis. A captura acompanha a proporção selecionada pelo Android. Se a largura ou a altura do arquivo precisar mudar durante a sessão, o buffer retroativo começa novamente nessa orientação. O botão **Baixar e instalar** aparece no aviso de atualização e em **Configurações → Atualizações**.

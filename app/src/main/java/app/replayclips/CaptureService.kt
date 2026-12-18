@@ -51,6 +51,8 @@ class CaptureService : Service() {
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
     private var capturedAspect: Float? = null
+    private var captureOptions: CaptureOptions? = null
+    private var encodedSize: Pair<Int, Int>? = null
     private var surface: Surface? = null
     private var encoder: MediaCodec? = null
     private var videoFormat: MediaFormat? = null
@@ -65,7 +67,7 @@ class CaptureService : Service() {
         override fun onStop() = finish("Captura encerrada")
 
         override fun onCapturedContentResize(width: Int, height: Int) {
-            if (width > 0 && height > 0) capturedAspect = width.toFloat() / height
+            resizeCapture(width, height)
         }
     }
 
@@ -116,32 +118,19 @@ class CaptureService : Service() {
             projection = screen
             screen.registerCallback(projectionCallback, main)
 
-            val size = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, quality.width, quality.height).apply {
-                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                setInteger(MediaFormat.KEY_BIT_RATE, quality.bitrate)
-                setInteger(MediaFormat.KEY_FRAME_RATE, 30)
-                setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, 30f)
-                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
-                setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
-            }
-            val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
-            encoder = codec
-            codec.setCallback(codecCallback, main)
-            codec.configure(size, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            val input = codec.createInputSurface()
-            surface = input
-            val directory = Files.createTempDirectory(cacheDir.toPath(), "replay-buffer-").toFile()
-            val buffer = ReplayBuffer(directory, options.seconds * 1_000_000L)
-            history = buffer
-            codec.start()
-            display = screen.createVirtualDisplay("Replay Clips", quality.width, quality.height,
-                resources.displayMetrics.densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, input, null, main)
+            captureOptions = options
+            val (width, height) = displaySize()
+            capturedAspect = width.toFloat() / height
+            val dimensions = encoderSize(width, height, quality)
+            startEncoder(dimensions, options)
+            display = screen.createVirtualDisplay("Replay Clips", dimensions.first, dimensions.second,
+                resources.displayMetrics.densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, main)
                 ?: error("Tela virtual indisponível")
             recording = true
-            sessionMessage = "Capturando até ${options.seconds} s em ${quality.label.substringBefore(' ')}"
+            sessionMessage = "Capturando até ${options.seconds} s em ${dimensions.first} × ${dimensions.second}"
             if (options.audio) {
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                    startAudio(screen, buffer)
+                    startAudio(screen)
                 } else {
                     sessionMessage += " • sem permissão de áudio"
                 }
@@ -165,21 +154,109 @@ class CaptureService : Service() {
         }
     }
 
-    private fun startAudio(screen: MediaProjection, buffer: ReplayBuffer) {
+    @Suppress("DEPRECATION")
+    private fun displaySize(): Pair<Int, Int> {
+        val metrics = android.util.DisplayMetrics()
+        val device = getSystemService(DisplayManager::class.java).getDisplay(android.view.Display.DEFAULT_DISPLAY)
+        device?.getRealMetrics(metrics)
+        return if (metrics.widthPixels > 0 && metrics.heightPixels > 0) {
+            metrics.widthPixels to metrics.heightPixels
+        } else resources.displayMetrics.let { it.widthPixels to it.heightPixels }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (Build.VERSION.SDK_INT < 34) {
+            val (width, height) = displaySize()
+            resizeCapture(width, height)
+        }
+    }
+
+    private fun encoderSize(width: Int, height: Int, quality: VideoQuality): Pair<Int, Int> {
+        val scale = if (quality == VideoQuality.NATIVE) 1.0 else minOf(
+            1.0, maxOf(quality.width, quality.height).toDouble() / maxOf(width, height),
+            minOf(quality.width, quality.height).toDouble() / minOf(width, height)
+        )
+        val capabilities = android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos
+            .firstOrNull { it.isEncoder && it.supportedTypes.contains(MediaFormat.MIMETYPE_VIDEO_AVC) }
+            ?.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)?.videoCapabilities
+        var factor = scale
+        repeat(16) {
+            fun aligned(value: Int, alignment: Int): Int =
+                (value * factor / alignment).toInt().coerceAtLeast(1) * alignment
+            val w = aligned(width, capabilities?.widthAlignment ?: 2)
+            val h = aligned(height, capabilities?.heightAlignment ?: 2)
+            if (capabilities == null || capabilities.areSizeAndRateSupported(w, h, 30.0)) return w to h
+            factor *= 0.9
+        }
+        error("Dimensões de captura não suportadas")
+    }
+
+    private fun startEncoder(dimensions: Pair<Int, Int>, options: CaptureOptions) {
+        val (width, height) = dimensions
+        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
+            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+            setInteger(MediaFormat.KEY_BIT_RATE, options.quality.bitrate)
+            setInteger(MediaFormat.KEY_FRAME_RATE, 30)
+            setFloat(MediaFormat.KEY_MAX_FPS_TO_ENCODER, 30f)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+            setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
+        }
+        val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+        encoder = codec
+        codec.setCallback(codecCallback, main)
+        codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        surface = codec.createInputSurface()
+        history = ReplayBuffer(Files.createTempDirectory(cacheDir.toPath(), "replay-buffer-").toFile(),
+            options.seconds * 1_000_000L)
+        codec.start()
+        encodedSize = dimensions
+    }
+
+    private fun resizeCapture(width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
+        capturedAspect = width.toFloat() / height
+        val target = display ?: return
+        val options = captureOptions ?: return
+        try {
+            val next = encoderSize(width, height, options.quality)
+            if (next == encodedSize) return
+            target.surface = null
+            val old = encoder
+            encoder = null
+            old?.release()
+            surface?.release()
+            surface = null
+            history?.close()
+            history = null
+            videoFormat = null
+            videoTimeOffset = null
+            startEncoder(next, options)
+            target.resize(next.first, next.second, resources.displayMetrics.densityDpi)
+            target.surface = surface
+            sessionMessage = "Capturando até ${options.seconds} s em ${next.first} × ${next.second}"
+            if (!saving) update(sessionMessage)
+        } catch (failure: Exception) {
+            Log.e(TAG, "Falha ao redimensionar a captura", failure)
+            finish("Não foi possível ajustar a captura à tela.")
+        }
+    }
+
+    private fun startAudio(screen: MediaProjection) {
         playback = PlaybackAudio(
             screen,
-            formatReady = { format -> main.post { if (history === buffer) audioFormat = format } },
+            formatReady = { format -> main.post { if (projection === screen) audioFormat = format } },
             sampleReady = { data, time ->
                 main.post {
-                    if (history === buffer) {
-                        runCatching { buffer.add(ByteBuffer.wrap(data), data.size, time, 0, true) }
+                    if (projection === screen) {
+                        runCatching { history?.add(ByteBuffer.wrap(data), data.size, time, 0, true) }
                             .onFailure { storageFailure(it) }
                     }
                 }
             },
             failed = { failure ->
                 main.post {
-                    if (history === buffer) {
+                    if (projection === screen) {
                         Log.w(TAG, "Áudio interno indisponível", failure)
                         sessionMessage += " • áudio interno indisponível"
                         if (!saving) update(sessionMessage)
@@ -266,13 +343,14 @@ class CaptureService : Service() {
         val rippleOrigin = if (fromOverlay && options.gravityRipple) feedbackOverlay?.gravityOrigin() else null
         update(if (print) "Salvando print…" else "Salvando clipe…")
         val sourceAspect = capturedAspect
+        val printSize = encodedSize
         val includeFrames = feedbackOverlay != null && options.orbitFrames &&
             android.animation.ValueAnimator.areAnimatorsEnabled()
         writer.execute {
             val sampleColors = fromOverlay && options.screenColors
             val frame = if (rippleOrigin != null || sampleColors || print) {
-                runCatching { readRippleFrame(snapshot, video, if (print) options.quality.width else 640,
-                    if (print) options.quality.height else 360) }.getOrNull()
+                runCatching { readRippleFrame(snapshot, video, if (print) printSize?.first ?: 640 else 640,
+                    if (print) printSize?.second ?: 360 else 360) }.getOrNull()
             } else null
             val extracted = if (sampleColors && frame != null) colorsFromFrame(frame) else null
             if (rippleOrigin != null || extracted != null) {
@@ -444,6 +522,8 @@ class CaptureService : Service() {
 
     private fun releaseCapture() {
         capturedAspect = null
+        captureOptions = null
+        encodedSize = null
         pendingPrint?.let(main::removeCallbacks)
         pendingPrint = null
         recording = false

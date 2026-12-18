@@ -18,6 +18,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.transformer.Composition
@@ -61,6 +62,7 @@ internal fun ClipEditor(clip: Clip, exporting: Boolean, close: () -> Unit, renam
     val context = LocalContext.current
     val player = remember(clip.uri) { ExoPlayer.Builder(context).build() }
     var playingPreview by remember(clip.uri) { mutableStateOf(false) }
+    var videoAspect by remember(clip.uri) { mutableFloatStateOf(16f / 9f) }
     var previewFailed by remember(clip.uri) { mutableStateOf(false) }
     val interval = Cut(selected.start.roundToLong(), selected.endInclusive.roundToLong())
     fun stopPreview() {
@@ -77,6 +79,12 @@ internal fun ClipEditor(clip: Clip, exporting: Boolean, close: () -> Unit, renam
     }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    videoAspect = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+                }
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) stopPreview()
             }
@@ -107,7 +115,7 @@ internal fun ClipEditor(clip: Clip, exporting: Boolean, close: () -> Unit, renam
                 }
                 AndroidView(
                     factory = { viewContext -> SurfaceView(viewContext).also(player::setVideoSurfaceView) },
-                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9)
+                    modifier = Modifier.heightIn(max = 350.dp).aspectRatio(videoAspect)
                 )
                 Text("Trecho para manter • ${clipTime(selected.start.roundToLong())}–${clipTime(selected.endInclusive.roundToLong())}")
                 RangeSlider(

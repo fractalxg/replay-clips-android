@@ -237,7 +237,7 @@ internal fun rememberReplayUpdates(notificationRequest: Long): UpdateControls {
                     if (manual || installOnArrival) message = "Você já está usando a versão mais recente."
                 }
                 installOnArrival -> install(update)
-                manual -> message = "Atualização ${update.tag} disponível. Toque em Atualizar para baixar."
+                manual -> message = "Atualização ${update.tag} disponível."
                 Build.VERSION.SDK_INT >= 33 &&
                     context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED ->
                     permission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -265,7 +265,16 @@ internal fun rememberReplayUpdates(notificationRequest: Long): UpdateControls {
     }
     message?.let { text ->
         AlertDialog(onDismissRequest = { message = null }, title = { Text("Atualizações") },
-            text = { Text(text) }, confirmButton = { TextButton(onClick = { message = null }) { Text("Fechar") } })
+            text = { Text(text) }, confirmButton = {
+                val update = available
+                if (update != null && text.startsWith("Atualização ")) {
+                    TextButton(onClick = { message = null; install(update) }) { Text("Baixar e instalar") }
+                } else TextButton(onClick = { message = null }) { Text("Fechar") }
+            }, dismissButton = {
+                if (available != null && text.startsWith("Atualização ")) {
+                    TextButton(onClick = { message = null }) { Text("Agora não") }
+                }
+            })
     }
     return UpdateControls(version, available?.tag, { scope.launch { check(manual = true) } },
         { available?.let(::install) })

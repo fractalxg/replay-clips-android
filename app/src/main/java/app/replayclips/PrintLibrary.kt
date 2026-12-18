@@ -79,7 +79,8 @@ private fun PrintImage(photo: ScreenPrint, modifier: Modifier, large: Boolean = 
             }.getOrNull()
         }
     }
-    Box(modifier.aspectRatio(16f / 9f), contentAlignment = Alignment.Center) {
+    val ratio = if (large) frame?.let { it.width.toFloat() / it.height } ?: 16f / 9f else 16f / 9f
+    Box(modifier.aspectRatio(ratio), contentAlignment = Alignment.Center) {
         frame?.let {
             Image(it.asImageBitmap(), contentDescription = "Print da partida",
                 modifier = Modifier.matchParentSize(), contentScale = ContentScale.Fit)

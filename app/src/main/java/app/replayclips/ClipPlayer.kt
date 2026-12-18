@@ -24,6 +24,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CancellationException
@@ -42,11 +43,18 @@ internal fun ClipPlayer(clip: Clip, close: () -> Unit, edit: () -> Unit, delete:
     var dragging by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    var videoAspect by remember(clip.uri) { mutableFloatStateOf(16f / 9f) }
     var ready by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    videoAspect = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+                }
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 ready = playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED
                 if (player.duration > 0) duration = player.duration
@@ -102,7 +110,7 @@ internal fun ClipPlayer(clip: Clip, close: () -> Unit, edit: () -> Unit, delete:
                 ) {
                     AndroidView(
                         factory = { SurfaceView(it).also(player::setVideoSurfaceView) },
-                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                        modifier = (if (fullscreen) Modifier.fillMaxSize().wrapContentSize() else Modifier.heightIn(max = 360.dp)).aspectRatio(videoAspect)
                     )
                 }
                 Slider(value = position.coerceIn(0, duration).toFloat(), valueRange = 0f..duration.coerceAtLeast(1).toFloat(),

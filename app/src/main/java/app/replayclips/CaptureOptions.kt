@@ -5,12 +5,13 @@ import android.content.Context
 internal enum class VideoQuality(val label: String, val width: Int, val height: Int, val bitrate: Int) {
     LOW("480p • 30 fps • 1,5 Mb/s", 848, 480, 1_500_000),
     MEDIUM("720p • 30 fps • 4 Mb/s", 1280, 720, 4_000_000),
-    HIGH("1080p • 30 fps • 8 Mb/s", 1920, 1080, 8_000_000)
+    HIGH("1080p • 30 fps • 8 Mb/s", 1920, 1080, 8_000_000),
+    NATIVE("Resolução da tela • 30 fps • 16 Mb/s", 0, 0, 16_000_000)
 }
 
 internal data class CaptureOptions(
     val seconds: Int = 30,
-    val quality: VideoQuality = VideoQuality.MEDIUM,
+    val quality: VideoQuality = VideoQuality.NATIVE,
     val audio: Boolean = true,
     val appPalette: AppPalette = AppPalette.LAVANDA,
     val iconPalette: Palette = Palette.NEBULA,
@@ -42,7 +43,7 @@ internal data class CaptureOptions(
             val prefs = preferences(context)
             return CaptureOptions(
                 seconds = prefs.getInt("seconds", 30).coerceIn(5, 180),
-                quality = VideoQuality.entries.firstOrNull { it.name == prefs.getString("quality", null) } ?: VideoQuality.MEDIUM,
+                quality = VideoQuality.entries.firstOrNull { it.name == prefs.getString("quality", null) } ?: VideoQuality.NATIVE,
                 audio = prefs.getBoolean("audio", true),
                 appPalette = AppPalette.fromPreference(prefs.getString("appPalette", null)),
                 iconPalette = (Palette.entries + ScreenPalettes.read(context)).firstOrNull {
