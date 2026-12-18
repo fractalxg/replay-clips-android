@@ -266,7 +266,8 @@ class MainActivity : ComponentActivity() {
                             if (captures.isEmpty()) item { Text("As capturas salvas aparecem aqui e na galeria.") }
                             items(captures, key = { it.key }) { capture ->
                                 when (capture) {
-                                    is LibraryCapture.Photo -> PrintCard(capture.value, compactClips)
+                                    is LibraryCapture.Photo -> PrintCard(capture.value, compactClips,
+                                        rename = { renameClip(capture.value.uri, it) }, saved = { refresh++ })
                                     is LibraryCapture.Video -> {
                                         val clip = capture.value
                                         ClipCard(clip, compactClips, play = { playingUri = clip.uri.toString() },
@@ -529,7 +530,7 @@ class MainActivity : ComponentActivity() {
             val values = ContentValues().apply { put(MediaStore.Video.Media.DISPLAY_NAME, filename) }
             check(contentResolver.update(uri, values, null, null) > 0)
             refresh++
-            message("Nome do clipe atualizado.")
+            message("Nome atualizado.")
         } catch (failure: SecurityException) {
             runCatching {
                 check(requestPermission)
@@ -542,10 +543,10 @@ class MainActivity : ComponentActivity() {
                 renameConsent.launch(IntentSenderRequest.Builder(permission.intentSender).build())
             }.onFailure {
                 pendingRename = null
-                message("Não foi possível renomear o clipe.")
+                message("Não foi possível renomear a captura.")
             }
         } catch (failure: Exception) {
-            message("Não foi possível renomear o clipe.")
+            message("Não foi possível renomear a captura.")
         }
     }
 

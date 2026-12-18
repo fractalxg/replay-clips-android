@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun PrintCard(photo: ScreenPrint, compact: Boolean) {
+internal fun PrintCard(photo: ScreenPrint, compact: Boolean, rename: (String) -> Unit, saved: () -> Unit) {
     var viewing by remember { mutableStateOf(false) }
     Surface(shape = panelCardShape) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
@@ -40,14 +40,7 @@ internal fun PrintCard(photo: ScreenPrint, compact: Boolean) {
             }
         }
     }
-    if (viewing) Dialog(onDismissRequest = { viewing = false }) {
-        Surface(shape = panelCardShape) {
-            Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                PrintImage(photo, Modifier.fillMaxWidth(), large = true)
-                TextButton(onClick = { viewing = false }) { Text("Fechar") }
-            }
-        }
-    }
+    if (viewing) PrintViewer(photo, close = { viewing = false }, rename = rename, saved = saved)
 }
 
 internal sealed interface LibraryCapture {

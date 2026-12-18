@@ -42,13 +42,13 @@ Incremente `versionCode` em `app/build.gradle.kts` em cada versão e envie uma t
 
 ```sh
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
-git tag -a v0.3.2 -m "Replay Capturas v0.3.2"
-git push origin v0.3.2
+git tag -a v0.3.3 -m "Replay Capturas v0.3.3"
+git push origin v0.3.3
 ```
 
 ## Biblioteca de capturas
 
-**Minhas capturas** reúne clipes e prints por ordem de captura. Use os filtros **Todos**, **Clipes** e **Prints** e escolha **Imagem grande** ou **Lista**. Os prints em imagem grande usam a resolução original do PNG.
+**Minhas capturas** reúne clipes e prints por ordem de captura. Use os filtros **Todos**, **Clipes** e **Prints** e escolha **Imagem grande** ou **Lista**. Os prints em imagem grande usam a resolução original do PNG. Toque no print para abrir, ver em tela cheia, renomear ou recortar. Um recorte é salvo como uma nova imagem PNG.
 
 Escolha **Criar pack de fotos**, expanda os grupos de data e hora e marque os prints. Dê um nome ao pack e exporte como **PDF**, com uma foto por página, ou como **ZIP**, com os arquivos PNG.
 
