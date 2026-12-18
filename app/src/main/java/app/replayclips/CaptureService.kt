@@ -50,6 +50,7 @@ class CaptureService : Service() {
     private var playback: PlaybackAudio? = null
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
+    private var capturedAspect: Float? = null
     private var surface: Surface? = null
     private var encoder: MediaCodec? = null
     private var videoFormat: MediaFormat? = null
@@ -62,6 +63,10 @@ class CaptureService : Service() {
 
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() = finish("Captura encerrada")
+
+        override fun onCapturedContentResize(width: Int, height: Int) {
+            if (width > 0 && height > 0) capturedAspect = width.toFloat() / height
+        }
     }
 
     private val capturePreferences by lazy { CaptureOptions.preferences(this) }
@@ -260,6 +265,7 @@ class CaptureService : Service() {
         runCatching { feedbackOverlay?.startSaving(showGoldenWave = fromOverlay && options.gravityRipple) }
         val rippleOrigin = if (fromOverlay && options.gravityRipple) feedbackOverlay?.gravityOrigin() else null
         update(if (print) "Salvando print…" else "Salvando clipe…")
+        val sourceAspect = capturedAspect
         val includeFrames = feedbackOverlay != null && options.orbitFrames &&
             android.animation.ValueAnimator.areAnimatorsEnabled()
         writer.execute {
@@ -282,7 +288,11 @@ class CaptureService : Service() {
                     }
                 }
             }
-            val printResult = if (print) runCatching { ScreenPrints.save(this, checkNotNull(frame)) } else null
+            val printResult = if (print) runCatching {
+                val original = checkNotNull(frame)
+                val trimmed = trimCaptureMargins(original, sourceAspect)
+                try { ScreenPrints.save(this, trimmed) } finally { if (trimmed !== original) trimmed.recycle() }
+            } else null
             val result = if (!print) runCatching { export(snapshot, video, audio) } else null
             val failure = printResult?.exceptionOrNull() ?: result?.exceptionOrNull()
             val success = printResult?.isSuccess ?: (result?.isSuccess == true)
@@ -324,6 +334,15 @@ class CaptureService : Service() {
 
     private fun waitForVideo() {
         Toast.makeText(this, "Aguarde o início da captura.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun trimCaptureMargins(image: Bitmap, sourceAspect: Float?): Bitmap {
+        val aspect = sourceAspect ?: return image
+        val encodedAspect = image.width.toFloat() / image.height
+        if (kotlin.math.abs(encodedAspect - aspect) < 0.035f) return image
+        val width = minOf(image.width, (image.height * aspect).toInt().coerceAtLeast(1))
+        val height = minOf(image.height, (image.width / aspect).toInt().coerceAtLeast(1))
+        return Bitmap.createBitmap(image, (image.width - width) / 2, (image.height - height) / 2, width, height)
     }
 
     private fun readRippleFrame(snapshot: List<ReplayBuffer.Sample>, video: MediaFormat, width: Int, height: Int): Bitmap? {
@@ -424,6 +443,7 @@ class CaptureService : Service() {
     }
 
     private fun releaseCapture() {
+        capturedAspect = null
         pendingPrint?.let(main::removeCallbacks)
         pendingPrint = null
         recording = false

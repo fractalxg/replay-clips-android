@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,6 +18,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -77,8 +80,7 @@ internal fun PrintViewer(photo: ScreenPrint, close: () -> Unit, rename: (String)
         if (fullscreen) {
             Surface(color = Color.Black, contentColor = Color.White, modifier = Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().displayCutoutPadding()) {
-                    image?.let { Image(it.asImageBitmap(), "Print em tela cheia", Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit) }
+                    image?.let { ZoomablePrint(it) }
                     LibraryAction(LibraryGlyph.EXIT_FULLSCREEN, "Sair da tela cheia", color = Color.White) { fullscreen = false }
                 }
             }
@@ -155,6 +157,27 @@ internal fun PrintViewer(photo: ScreenPrint, close: () -> Unit, rename: (String)
                 }) { Text("Salvar nome") }
             },
             dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancelar") } })
+    }
+}
+
+@Composable
+private fun ZoomablePrint(image: Bitmap) {
+    var zoom by remember(image) { mutableFloatStateOf(1f) }
+    var offset by remember(image) { mutableStateOf(Offset.Zero) }
+    Box(Modifier.fillMaxSize().clipToBounds().pointerInput(image) {
+        detectTransformGestures { _, pan, factor, _ ->
+            zoom = (zoom * factor).coerceIn(1f, 5f)
+            val limitX = size.width * (zoom - 1f) / 2f
+            val limitY = size.height * (zoom - 1f) / 2f
+            offset = Offset((offset.x + pan.x).coerceIn(-limitX, limitX), (offset.y + pan.y).coerceIn(-limitY, limitY))
+        }
+    }) {
+        Image(image.asImageBitmap(), "Print em tela cheia", Modifier.fillMaxSize().graphicsLayer {
+            scaleX = zoom
+            scaleY = zoom
+            translationX = offset.x
+            translationY = offset.y
+        }, contentScale = ContentScale.Fit)
     }
 }
 
