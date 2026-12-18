@@ -41,7 +41,7 @@ internal class FloatingSave(
     @SuppressLint("RtlHardcoded")
     private val layout = WindowManager.LayoutParams(
         dp(sizeDp), dp(sizeDp), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_SECURE,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
         PixelFormat.TRANSLUCENT
     ).apply {
         gravity = Gravity.TOP or Gravity.LEFT
@@ -256,10 +256,10 @@ internal class FloatingSave(
         if (view.isAttachedToWindow) windows.removeViewImmediate(view)
     }
 
-    fun finishSaving(saved: Boolean, frames: List<Bitmap> = emptyList(), print: Boolean = false) {
+    fun finishSaving(saved: Boolean, print: Boolean = false) {
         savedText = if (print) "PRINT SALVO!" else "CLIPE SALVO!"
         if (!button.isAttachedToWindow) return
-        val revealDelay = button.finishSaving(saved, frames)
+        val revealDelay = button.finishSaving(saved)
         saving = false
         resumeAt = SystemClock.uptimeMillis() + if (saved) revealDelay + FEEDBACK_MS + RETURN_MS else 450L
         if (saved) button.postDelayed(reveal, revealDelay)
@@ -391,10 +391,6 @@ internal class FloatingSave(
     internal class BlackHole(context: Context, initialPalette: Palette) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val orbit = RectF()
-        private val tile = RectF()
-        private val tilePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        private var frames = emptyList<Bitmap>()
-        private var orbitIntro = 0L
         private var palette = initialPalette
         private var glow = makeGlow(initialPalette)
 
@@ -430,20 +426,17 @@ internal class FloatingSave(
 
         fun startSaving() {
             savedAt = null
-            frames = emptyList()
             savingSince = SystemClock.uptimeMillis()
             invalidate()
         }
 
-        fun finishSaving(saved: Boolean, tiles: List<Bitmap> = emptyList()): Long {
+        fun finishSaving(saved: Boolean): Long {
             savingSince = null
             val animated = ValueAnimator.areAnimatorsEnabled()
-            frames = if (saved && animated) tiles else emptyList()
-            orbitIntro = if (frames.isEmpty()) 0L else FRAME_ORBIT_MS
             savedAt = if (saved) SystemClock.uptimeMillis() else null
             invalidate()
             if (saved && !animated) postInvalidateDelayed(FEEDBACK_MS)
-            return if (animated) orbitIntro + IMPLODE_MS else 0L
+            return if (animated) IMPLODE_MS else 0L
         }
 
         override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
@@ -457,13 +450,12 @@ internal class FloatingSave(
             val now = SystemClock.uptimeMillis()
             val savingAge = savingSince?.let { now - it }
             val sinceSave = savedAt?.let { now - it }
-            val successAge = sinceSave?.takeIf { it < FEEDBACK_MS + orbitIntro }
-            val returnProgress = sinceSave?.takeIf { animated && it >= FEEDBACK_MS + orbitIntro }
-                ?.let { ((it - FEEDBACK_MS - orbitIntro).toFloat() / RETURN_MS).coerceIn(0f, 1f) }
+            val successAge = sinceSave?.takeIf { it < FEEDBACK_MS }
+            val returnProgress = sinceSave?.takeIf { animated && it >= FEEDBACK_MS }
+                ?.let { ((it - FEEDBACK_MS).toFloat() / RETURN_MS).coerceIn(0f, 1f) }
                 ?: 1f
-            if (successAge == null && frames.isNotEmpty()) frames = emptyList()
             val collapse = successAge?.let {
-                ((it - orbitIntro).coerceAtLeast(0L).toFloat() / IMPLODE_MS).coerceAtMost(1f)
+                (it.coerceAtLeast(0L).toFloat() / IMPLODE_MS).coerceAtMost(1f)
             }
             val delta = (now - lastFrame).coerceIn(0L, 50L)
             lastFrame = now
@@ -534,38 +526,12 @@ internal class FloatingSave(
             paint.color = palette.accent.toInt()
             orbit.set(-10.4f, -10.4f, 10.4f, 10.4f)
             canvas.drawArc(orbit, orbitAngle - 100f, 145f, false, paint)
-            if (frames.isNotEmpty()) {
-                canvas.save()
-                canvas.rotate(tilt)
-                drawFrames(canvas, orbitAngle, collapse ?: 0f)
-                canvas.restore()
-            }
             canvas.restore()
         }
 
-        private fun drawFrames(canvas: Canvas, degrees: Float, collapse: Float) {
-            val radius = 1f - collapse * 0.55f
-            frames.forEachIndexed { index, bitmap ->
-                val radians = (degrees + index * 360f / frames.size) * PI.toFloat() / 180f
-                val x = 18.5f * cos(radians) * radius
-                val y = 11.5f * sin(radians) * radius
-                val halfWidth = 6.5f + 1.2f * sin(radians)
-                val halfHeight = halfWidth * bitmap.height / bitmap.width
-                tile.set(x - halfWidth, y - halfHeight, x + halfWidth, y + halfHeight)
-                tilePaint.alpha = (255 * (1f - collapse)).toInt()
-                canvas.drawBitmap(bitmap, null, tile, tilePaint)
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = 0.7f
-                paint.color = palette.highlight.toInt()
-                paint.alpha = tilePaint.alpha
-                canvas.drawRect(tile, paint)
-            }
-            paint.alpha = 255
-        }
     }
 
     internal companion object {
-        private const val FRAME_ORBIT_MS = 520L
         const val IMPLODE_MS = 180L
         const val FEEDBACK_MS = 1690L
         private const val RETURN_MS = 330L

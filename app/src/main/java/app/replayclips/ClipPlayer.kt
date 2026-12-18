@@ -1,6 +1,8 @@
 package app.replayclips
 
 import android.view.SurfaceView
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -110,9 +112,20 @@ internal fun ClipPlayer(clip: Clip, close: () -> Unit, edit: () -> Unit, delete:
                 ) {
                     AndroidView(
                         factory = { SurfaceView(it).also(player::setVideoSurfaceView) },
-                        modifier = (if (fullscreen) Modifier.fillMaxSize().wrapContentSize() else Modifier.heightIn(max = 360.dp)).aspectRatio(videoAspect)
+                        modifier = Modifier.pointerInput(player) {
+                            detectTapGestures(onTap = {
+                                if (player.isPlaying) player.pause() else {
+                                    if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
+                                    player.play()
+                                }
+                            }, onDoubleTap = { point ->
+                                val step = if (point.x < size.width / 2f) -5000 else 5000
+                                player.seekTo((player.currentPosition + step).coerceIn(0L, player.duration.coerceAtLeast(0L)))
+                            })
+                        }.then(if (fullscreen) Modifier.fillMaxSize().wrapContentSize() else Modifier.heightIn(max = 360.dp)).aspectRatio(videoAspect)
                     )
                 }
+                Text("Toque para pausar ou reproduzir. Dois toques voltam ou avançam 5 s.", style = MaterialTheme.typography.labelSmall)
                 Slider(value = position.coerceIn(0, duration).toFloat(), valueRange = 0f..duration.coerceAtLeast(1).toFloat(),
                     enabled = ready && !saving, onValueChange = {
                         dragging = true

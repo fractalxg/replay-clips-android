@@ -22,7 +22,7 @@ internal object ScreenPrints {
     fun save(context: Context, image: Bitmap) {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "Replay_${System.currentTimeMillis()}.png")
+            put(MediaStore.Images.Media.DISPLAY_NAME, "Print_${ClipStorage.timestamp()}.png")
             put(MediaStore.Images.Media.MIME_TYPE, "image/png")
             put(MediaStore.Images.Media.RELATIVE_PATH, DIRECTORY)
             put(MediaStore.Images.Media.IS_PENDING, 1)

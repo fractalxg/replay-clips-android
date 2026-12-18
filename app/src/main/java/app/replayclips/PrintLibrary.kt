@@ -6,6 +6,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,23 +26,31 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun PrintCard(photo: ScreenPrint, compact: Boolean, rename: (String) -> Unit, saved: () -> Unit) {
-    var viewing by remember { mutableStateOf(false) }
-    Surface(shape = panelCardShape) {
+internal fun PrintCard(photo: ScreenPrint, compact: Boolean, open: () -> Unit, edit: () -> Unit, delete: () -> Unit,
+    selecting: Boolean, checked: Boolean, toggle: () -> Unit) {
+    Surface(shape = panelCardShape, modifier = Modifier.fillMaxWidth().combinedClickable(
+        onClick = if (selecting) toggle else open, onLongClick = toggle),
+        color = if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             if (compact) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (selecting) Checkbox(checked, { toggle() })
                     Column(Modifier.weight(1f)) { PrintDetails(photo) }
-                    PrintImage(photo, Modifier.width(96.dp).clickable { viewing = true })
+                    PrintImage(photo, Modifier.width(96.dp))
                 }
             } else {
-                PrintImage(photo, Modifier.fillMaxWidth().clickable { viewing = true }, large = true)
+                if (selecting) Checkbox(checked, { toggle() })
+                PrintImage(photo, Modifier.fillMaxWidth(), large = true)
                 PrintDetails(photo)
+            }
+            if (!selecting) Row {
+                LibraryAction(LibraryGlyph.EDIT, "Editar", click = edit)
+                LibraryAction(LibraryGlyph.DELETE, "Excluir", click = delete)
             }
         }
     }
-    if (viewing) PrintViewer(photo, close = { viewing = false }, rename = rename, saved = saved)
 }
 
 internal sealed interface LibraryCapture {
@@ -89,10 +99,11 @@ private fun PrintImage(photo: ScreenPrint, modifier: Modifier, large: Boolean = 
 }
 
 @Composable
-internal fun PhotoPackDialog(photos: List<ScreenPrint>, close: () -> Unit) {
+internal fun PhotoPackDialog(photos: List<ScreenPrint>, initial: Set<android.net.Uri> = emptySet(), close: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var selected by remember { mutableStateOf(emptySet<android.net.Uri>()) }
+    var selected by remember { mutableStateOf(initial) }
+    var preview by remember { mutableStateOf<ScreenPrint?>(null) }
     var packName by rememberSaveable { mutableStateOf("Replay-Pack") }
     var expanded by remember { mutableStateOf(emptySet<String>()) }
     val grouped = remember(photos) {
@@ -158,8 +169,8 @@ internal fun PhotoPackDialog(photos: List<ScreenPrint>, close: () -> Unit) {
                                 Checkbox(checked, { enabled ->
                                     selected = if (enabled) selected + photo.uri else selected - photo.uri
                                 }, enabled = !exporting)
-                                PrintImage(photo, Modifier.width(82.dp))
-                                Column(Modifier.padding(start = 8.dp)) {
+                                PrintImage(photo, Modifier.width(82.dp).clickable { preview = photo })
+                                Column(Modifier.padding(start = 8.dp).clickable { preview = photo }) {
                                     Text(android.text.format.DateFormat.format("HH:mm:ss", photo.dateMillis).toString(),
                                         style = MaterialTheme.typography.labelMedium)
                                     Text(photo.name, style = MaterialTheme.typography.labelSmall)
@@ -174,6 +185,16 @@ internal fun PhotoPackDialog(photos: List<ScreenPrint>, close: () -> Unit) {
                     Button(onClick = { pdf.launch("$safeName.pdf") }, enabled = canExport) { Text("PDF") }
                     FilledTonalButton(onClick = { zip.launch("$safeName.zip") }, enabled = canExport) { Text("ZIP") }
                     TextButton(onClick = close, enabled = !exporting) { Text("Fechar") }
+                }
+            }
+        }
+    }
+    preview?.let { photo ->
+        Dialog(onDismissRequest = { preview = null }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxWidth().padding(12.dp), shape = panelCardShape) {
+                Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    PrintImage(photo, Modifier.fillMaxWidth().heightIn(max = 620.dp), large = true)
+                    TextButton(onClick = { preview = null }) { Text("Fechar") }
                 }
             }
         }

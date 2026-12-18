@@ -243,7 +243,7 @@ internal suspend fun exportEdit(context: Context, clip: Clip, portions: List<Cut
             else transformer.start(Composition.Builder(EditedMediaItemSequence.Builder(items).build()).build(), file.absolutePath)
         }
         withContext(Dispatchers.IO) {
-            ClipStorage.write(context, "Replay_editado") { descriptor ->
+            ClipStorage.write(context, "Clipe_editado") { descriptor ->
                 val duplicate = ParcelFileDescriptor.dup(descriptor)
                 ParcelFileDescriptor.AutoCloseOutputStream(duplicate).use { output ->
                     file.inputStream().use { it.copyTo(output) }

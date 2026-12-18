@@ -1,7 +1,6 @@
 package app.replayclips
 
 import android.animation.ValueAnimator
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -14,14 +13,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.geometry.Offset
@@ -31,10 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 
 @Composable
-internal fun BlackHolePreview(options: CaptureOptions, latestClip: Uri?) {
-    val context = LocalContext.current.applicationContext
-    val previewSource by rememberUpdatedState(latestClip)
-    val previewFrames by rememberUpdatedState(options.orbitFrames)
+internal fun BlackHolePreview(options: CaptureOptions) {
     val previewWaves by rememberUpdatedState(options.gravityRipple)
     var icon by remember { mutableStateOf<FloatingSave.BlackHole?>(null) }
     var demonstration by remember { mutableIntStateOf(0) }
@@ -47,14 +40,11 @@ internal fun BlackHolePreview(options: CaptureOptions, latestClip: Uri?) {
         wave = 0
         view.startSaving()
         val animated = ValueAnimator.areAnimatorsEnabled()
-        val frames = if (previewFrames && animated) withContext(Dispatchers.IO) {
-            previewSource?.let { OrbitFrames.read(context, it) }.orEmpty()
-        } else emptyList()
         if (previewWaves && animated) {
             wave = 1
         }
         delay(510)
-        delay(view.finishSaving(saved = true, tiles = if (previewFrames) frames else emptyList()))
+        delay(view.finishSaving(saved = true))
         wave = if (previewWaves && animated) 2 else 0
         saved = true
         delay(FloatingSave.FEEDBACK_MS - if (animated) FloatingSave.IMPLODE_MS else 0L)
@@ -111,10 +101,6 @@ internal fun AppearanceSettings(
 ) {
     Surface(shape = panelCardShape) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Frames na animação", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                Switch(checked = options.orbitFrames, onCheckedChange = { change(options.copy(orbitFrames = it)) })
-            }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Ondulação gravitacional", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 Switch(checked = options.gravityRipple, onCheckedChange = { change(options.copy(gravityRipple = it)) })

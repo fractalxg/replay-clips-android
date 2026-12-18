@@ -13,10 +13,12 @@ import java.util.Locale
 internal object ClipStorage {
     val path = Environment.DIRECTORY_MOVIES + "/ReplayClips/"
 
+    fun timestamp(): String = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss-SSS", Locale.ROOT).format(Date())
+
     fun write(context: Context, prefix: String, writeFile: (FileDescriptor) -> Unit): Uri {
         val resolver = context.contentResolver
         val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        val label = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss-SSS", Locale.ROOT).format(Date())
+        val label = timestamp()
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, "${prefix}_$label.mp4")
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")

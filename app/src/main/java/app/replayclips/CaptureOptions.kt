@@ -16,7 +16,6 @@ internal data class CaptureOptions(
     val appPalette: AppPalette = AppPalette.LAVANDA,
     val iconPalette: Palette = Palette.NEBULA,
     val iconSizeDp: Int = 60,
-    val orbitFrames: Boolean = true,
     val gravityRipple: Boolean = true,
     val movingIcon: Boolean = false,
     val clipsEnabled: Boolean = true,
@@ -29,7 +28,7 @@ internal data class CaptureOptions(
             .putInt("seconds", seconds).putString("quality", quality.name)
             .putBoolean("audio", audio)
             .putString("appPalette", appPalette.name).putString("iconPalette", iconPalette.name)
-            .putInt("iconSizeDp", iconSizeDp).putBoolean("orbitFrames", orbitFrames)
+            .putInt("iconSizeDp", iconSizeDp)
             .putBoolean("gravityRipple", gravityRipple).putBoolean("movingIcon", movingIcon)
             .putBoolean("clipsEnabled", clipsEnabled).putBoolean("printsEnabled", printsEnabled)
             .putBoolean("screenColors", screenColors).putInt("printDelaySeconds", printDelaySeconds).apply()
@@ -55,7 +54,6 @@ internal data class CaptureOptions(
                     "EXTRA_LARGE" -> 92
                     else -> 60
                 }).coerceIn(MIN_ICON_DP, MAX_ICON_DP),
-                orbitFrames = prefs.getBoolean("orbitFrames", true),
                 gravityRipple = prefs.getBoolean("gravityRipple", true),
                 movingIcon = prefs.getBoolean("movingIcon", false),
                 clipsEnabled = prefs.getBoolean("clipsEnabled", true),

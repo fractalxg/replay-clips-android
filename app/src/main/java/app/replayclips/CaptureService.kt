@@ -344,8 +344,6 @@ class CaptureService : Service() {
         update(if (print) "Salvando print…" else "Salvando clipe…")
         val sourceAspect = capturedAspect
         val printSize = encodedSize
-        val includeFrames = feedbackOverlay != null && options.orbitFrames &&
-            android.animation.ValueAnimator.areAnimatorsEnabled()
         writer.execute {
             val sampleColors = fromOverlay && options.screenColors
             val frame = if (rippleOrigin != null || sampleColors || print) {
@@ -381,8 +379,6 @@ class CaptureService : Service() {
                     .onFailure { Log.w(TAG, "Capa automática indisponível", it) }
                     .isSuccess
             } else null
-            val frames = if (includeFrames) result?.getOrNull()?.let { OrbitFrames.read(this, it) }.orEmpty()
-                else emptyList()
             main.post {
                 buffer.releaseSnapshot()
                 saving = false
@@ -390,8 +386,7 @@ class CaptureService : Service() {
                     coverUri?.let(::notifyCoverChanged)
                     clipCount.value++
                     runCatching {
-                        val feedbackFrames = if (CaptureOptions.read(this).orbitFrames) frames else emptyList()
-                        feedbackOverlay?.finishSaving(saved = true, frames = feedbackFrames, print = print)
+                        feedbackOverlay?.finishSaving(saved = true, print = print)
                     }
                 } else {
                     runCatching { feedbackOverlay?.finishSaving(saved = false) }
@@ -447,7 +442,7 @@ class CaptureService : Service() {
     }
 
     private fun export(snapshot: List<ReplayBuffer.Sample>, video: MediaFormat, audio: MediaFormat?): android.net.Uri =
-        ClipStorage.write(this, "Replay") { descriptor -> mux(snapshot, video, audio, descriptor) }
+        ClipStorage.write(this, "Clipe") { descriptor -> mux(snapshot, video, audio, descriptor) }
 
     private fun mux(snapshot: List<ReplayBuffer.Sample>, video: MediaFormat, audio: MediaFormat?, descriptor: FileDescriptor) {
         val muxer = MediaMuxer(descriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)

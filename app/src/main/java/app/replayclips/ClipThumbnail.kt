@@ -37,7 +37,7 @@ private val coverUpdates = mutableStateMapOf<Uri, Int>()
 
 @Composable
 internal fun ClipThumbnail(uri: Uri, onClick: () -> Unit, modifier: Modifier = Modifier.fillMaxWidth(),
-    clickLabel: String = "Reproduzir clipe") {
+    clickLabel: String = "Reproduzir clipe", interactive: Boolean = true) {
     val context = LocalContext.current.applicationContext
     val revision = coverUpdates[uri] ?: 0
     val bitmap by produceState<Bitmap?>(null, uri, revision) {
@@ -50,7 +50,7 @@ internal fun ClipThumbnail(uri: Uri, onClick: () -> Unit, modifier: Modifier = M
     }
     val area = modifier.aspectRatio(16f / 9f).clip(MaterialTheme.shapes.medium)
         .background(MaterialTheme.colorScheme.surfaceVariant)
-        .clickable(role = Role.Button, onClickLabel = clickLabel, onClick = onClick)
+        .then(if (interactive) Modifier.clickable(role = Role.Button, onClickLabel = clickLabel, onClick = onClick) else Modifier)
     val frame = bitmap
     Box(area, contentAlignment = Alignment.Center) {
         if (frame != null) {

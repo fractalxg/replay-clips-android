@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -46,7 +47,9 @@ internal data class PhotoCrop(val x: ClosedFloatingPointRange<Float>, val y: Clo
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PrintViewer(photo: ScreenPrint, close: () -> Unit, rename: (String) -> Unit, saved: () -> Unit) {
+internal fun PrintViewer(photo: ScreenPrint, close: () -> Unit, rename: (String) -> Unit, saved: () -> Unit,
+    startEditing: Boolean = false, replace: () -> Unit = {}, navigate: (Int) -> Unit = {}
+) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val image by produceState<Bitmap?>(null, photo.uri) {
@@ -55,10 +58,18 @@ internal fun PrintViewer(photo: ScreenPrint, close: () -> Unit, rename: (String)
         }
     }
     var fullscreen by rememberSaveable(photo.uri) { mutableStateOf(false) }
-    var editing by rememberSaveable(photo.uri) { mutableStateOf(false) }
+    var editing by rememberSaveable(photo.uri) { mutableStateOf(startEditing) }
     var renaming by remember { mutableStateOf(false) }
     var filename by remember(photo.name) { mutableStateOf(photo.name) }
     var crop by remember(photo.uri) { mutableStateOf(PhotoCrop(0f..1f, 0f..1f)) }
+    var turns by remember(photo.uri) { mutableIntStateOf(0) }
+    var replacePending by remember { mutableStateOf(false) }
+    val oriented = remember(image, turns) {
+        image?.let { original ->
+            if (turns == 0) original else Bitmap.createBitmap(original, 0, 0, original.width, original.height,
+                android.graphics.Matrix().apply { postRotate(turns * 90f) }, true)
+        }
+    }
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
@@ -80,7 +91,7 @@ internal fun PrintViewer(photo: ScreenPrint, close: () -> Unit, rename: (String)
         if (fullscreen) {
             Surface(color = Color.Black, contentColor = Color.White, modifier = Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().displayCutoutPadding()) {
-                    image?.let { ZoomablePrint(it) }
+                    oriented?.let { ZoomablePrint(it, navigate) }
                     LibraryAction(LibraryGlyph.EXIT_FULLSCREEN, "Sair da tela cheia", color = Color.White) { fullscreen = false }
                 }
             }
@@ -89,9 +100,11 @@ internal fun PrintViewer(photo: ScreenPrint, close: () -> Unit, rename: (String)
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(photo.name, style = MaterialTheme.typography.titleMedium)
-                    val bitmap = image
+                    val bitmap = oriented
                     if (bitmap != null) {
-                        PhotoSelection(bitmap, crop, editing && !saving) { crop = it }
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            PhotoSelection(bitmap, crop, editing && !saving) { crop = it }
+                        }
                     } else {
                         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9), contentAlignment = Alignment.Center) {
                             Text("Carregando print…")
@@ -109,12 +122,26 @@ internal fun PrintViewer(photo: ScreenPrint, close: () -> Unit, rename: (String)
                             editing = true
                         }, enabled = bitmap != null) { Text("Recortar") }
                     } else {
-                        Text("Arraste na imagem para marcar o recorte.")
+                        Text("Arraste para marcar o recorte. Depois, arraste dentro da seleção para movê-la.")
+                        Row {
+                            TextButton(enabled = !saving, onClick = {
+                                turns = (turns + 3) % 4
+                                crop = PhotoCrop(0f..1f, 0f..1f)
+                            }) { Text("Girar ↶") }
+                            TextButton(enabled = !saving, onClick = {
+                                turns = (turns + 1) % 4
+                                crop = PhotoCrop(0f..1f, 0f..1f)
+                            }) { Text("Girar ↷") }
+                            TextButton(enabled = !saving, onClick = {
+                                turns = 0
+                                crop = PhotoCrop(0f..1f, 0f..1f)
+                            }) { Text("Redefinir") }
+                        }
                         Text("Limites horizontais", style = MaterialTheme.typography.labelMedium)
                         RangeSlider(crop.x, { crop = crop.copy(x = it) }, enabled = !saving)
                         Text("Limites verticais", style = MaterialTheme.typography.labelMedium)
                         RangeSlider(crop.y, { crop = crop.copy(y = it) }, enabled = !saving)
-                        Button(enabled = bitmap != null && crop.valid && crop.changed && !saving, onClick = {
+                        Button(enabled = bitmap != null && crop.valid && (crop.changed || turns != 0) && !saving, onClick = {
                             val target = bitmap ?: return@Button
                             val selection = crop
                             saving = true
@@ -123,6 +150,7 @@ internal fun PrintViewer(photo: ScreenPrint, close: () -> Unit, rename: (String)
                                     withContext(Dispatchers.IO) { saveCroppedPrint(context, target, selection) }
                                     saved()
                                     editing = false
+                                    turns = 0
                                     crop = PhotoCrop(0f..1f, 0f..1f)
                                     message = "Recorte salvo como cópia."
                                 } catch (cancelled: CancellationException) {
@@ -133,7 +161,9 @@ internal fun PrintViewer(photo: ScreenPrint, close: () -> Unit, rename: (String)
                                     saving = false
                                 }
                             }
-                        }) { Text(if (saving) "Salvando…" else "Salvar recorte como cópia") }
+                        }) { Text(if (saving) "Salvando…" else "Salvar como cópia") }
+                        OutlinedButton(enabled = bitmap != null && crop.valid && (crop.changed || turns != 0) && !saving,
+                            onClick = { replacePending = true }) { Text("Substituir original") }
                     }
                     message?.let { Text(it) }
                     TextButton(onClick = close, enabled = !saving) { Text("Fechar") }
@@ -141,6 +171,32 @@ internal fun PrintViewer(photo: ScreenPrint, close: () -> Unit, rename: (String)
             }
         }
     }
+
+    if (replacePending) AlertDialog(
+        onDismissRequest = { replacePending = false },
+        title = { Text("Substituir print?") },
+        text = { Text("O original será excluído após salvar a imagem editada.") },
+        confirmButton = { TextButton(onClick = {
+            replacePending = false
+            val bitmap = oriented ?: return@TextButton
+            val selection = crop
+            saving = true
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) { saveCroppedPrint(context, bitmap, selection) }
+                    saved()
+                    replace()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    message = "Não foi possível salvar a imagem editada."
+                } finally {
+                    saving = false
+                }
+            }
+        }) { Text("Substituir") } },
+        dismissButton = { TextButton(onClick = { replacePending = false }) { Text("Cancelar") } }
+    )
 
     if (renaming) {
         val name = filename.trim()
@@ -161,7 +217,8 @@ internal fun PrintViewer(photo: ScreenPrint, close: () -> Unit, rename: (String)
 }
 
 @Composable
-private fun ZoomablePrint(image: Bitmap) {
+private fun ZoomablePrint(image: Bitmap, navigate: (Int) -> Unit) {
+    val onNavigate by rememberUpdatedState(navigate)
     var zoom by remember(image) { mutableFloatStateOf(1f) }
     var offset by remember(image) { mutableStateOf(Offset.Zero) }
     Box(Modifier.fillMaxSize().clipToBounds().pointerInput(image) {
@@ -171,6 +228,8 @@ private fun ZoomablePrint(image: Bitmap) {
             val limitY = size.height * (zoom - 1f) / 2f
             offset = Offset((offset.x + pan.x).coerceIn(-limitX, limitX), (offset.y + pan.y).coerceIn(-limitY, limitY))
         }
+    }.pointerInput(image) {
+        detectTapGestures { if (zoom == 1f) onNavigate(if (it.x < size.width / 2f) -1 else 1) }
     }) {
         Image(image.asImageBitmap(), "Print em tela cheia", Modifier.fillMaxSize().graphicsLayer {
             scaleX = zoom
@@ -184,18 +243,32 @@ private fun ZoomablePrint(image: Bitmap) {
 @Composable
 private fun PhotoSelection(image: Bitmap, crop: PhotoCrop, editing: Boolean, onChange: (PhotoCrop) -> Unit) {
     val change by rememberUpdatedState(onChange)
+    val currentCrop by rememberUpdatedState(crop)
     val ratio = image.width.toFloat() / image.height
     val interactions = if (editing) Modifier.pointerInput(image) {
         var origin = Offset.Zero
         var endpoint = Offset.Zero
+        var moving: PhotoCrop? = null
         fun normalized(point: Offset) = Offset((point.x / size.width).coerceIn(0f, 1f),
             (point.y / size.height).coerceIn(0f, 1f))
-        detectDragGestures(onDragStart = { origin = it; endpoint = it }) { input, amount ->
+        detectDragGestures(onDragStart = {
+            origin = it
+            endpoint = it
+            val point = normalized(it)
+            moving = currentCrop.takeIf { box -> box.changed && point.x in box.x && point.y in box.y }
+        }) { input, amount ->
             input.consume()
             endpoint += amount
             val a = normalized(origin)
             val b = normalized(endpoint)
-            change(PhotoCrop(minOf(a.x, b.x)..maxOf(a.x, b.x), minOf(a.y, b.y)..maxOf(a.y, b.y)))
+            val box = moving
+            if (box == null) change(PhotoCrop(minOf(a.x, b.x)..maxOf(a.x, b.x), minOf(a.y, b.y)..maxOf(a.y, b.y)))
+            else {
+                val dx = (b.x - a.x).coerceIn(-box.x.start, 1f - box.x.endInclusive)
+                val dy = (b.y - a.y).coerceIn(-box.y.start, 1f - box.y.endInclusive)
+                change(PhotoCrop((box.x.start + dx)..(box.x.endInclusive + dx),
+                    (box.y.start + dy)..(box.y.endInclusive + dy)))
+            }
         }
     } else Modifier
     Image(image.asImageBitmap(), "Print", contentScale = ContentScale.FillBounds,
