@@ -32,6 +32,7 @@ internal class FloatingSave(
     palette: Palette,
     sizeDp: Int,
     initialMovement: Boolean,
+    private val hide: () -> Unit,
     private val save: (Boolean) -> Unit
 ) {
     private val windows = context.getSystemService(WindowManager::class.java)
@@ -49,7 +50,7 @@ internal class FloatingSave(
         y = dp(72)
     }
     private val button = BlackHole(context, palette).apply {
-        contentDescription = "Salvar clipe"
+        contentDescription = "Abrir ações de captura"
         isFocusable = true
         setOnClickListener { chooseAction() }
     }
@@ -65,20 +66,22 @@ internal class FloatingSave(
             return
         }
         val options = CaptureOptions.read(context)
-        if (!(options.clipsEnabled && options.printsEnabled)) {
-            if (options.clipsEnabled || options.printsEnabled) save(options.printsEnabled)
-            return
+        val actions = buildList<Pair<String, Boolean?>>() {
+            if (options.printsEnabled) add("Tirar print" to true)
+            if (options.clipsEnabled) add("Salvar clipe" to false)
+            add("Fechar botão" to null)
         }
         val column = android.widget.LinearLayout(context).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            addView(actionPill("Tirar print", true), android.widget.LinearLayout.LayoutParams(-1, dp(48)))
-            addView(actionPill("Salvar clipe", false), android.widget.LinearLayout.LayoutParams(-1, dp(48)).apply {
-                topMargin = dp(6)
-            })
+            actions.forEachIndexed { index, (title, print) ->
+                addView(actionPill(title, print), android.widget.LinearLayout.LayoutParams(-1, dp(48)).apply {
+                    if (index > 0) topMargin = dp(6)
+                })
+            }
         }
         val screen = button.resources.displayMetrics
         val width = dp(150).coerceAtMost(screen.widthPixels)
-        val height = dp(102)
+        val height = actions.size * dp(48) + (actions.size - 1) * dp(6)
         val gap = dp(9)
         val centerX = layout.x + layout.width / 2
         val centerY = layout.y + layout.height / 2
@@ -100,8 +103,8 @@ internal class FloatingSave(
         if (runCatching { windows.addView(column, params) }.isSuccess) menu = column
     }
 
-    private fun actionPill(title: String, print: Boolean): View {
-        val accent = (if (print) currentPalette.highlight else currentPalette.accent).toInt()
+    private fun actionPill(title: String, print: Boolean?): View {
+        val accent = (if (print == true) currentPalette.highlight else currentPalette.accent).toInt()
         val ink = 0xFF10091E.toInt()
         val blend = androidx.core.graphics.ColorUtils::blendARGB
         val pill = android.graphics.drawable.GradientDrawable(
@@ -127,7 +130,7 @@ internal class FloatingSave(
             isFocusable = true
             setOnClickListener {
                 closeMenu()
-                save(print)
+                if (print == null) hide() else save(print)
             }
             accessibilityDelegate = object : View.AccessibilityDelegate() {
                 override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {

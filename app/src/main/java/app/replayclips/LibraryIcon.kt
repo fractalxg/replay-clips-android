@@ -20,7 +20,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
-internal enum class LibraryGlyph { LARGE, LIST, PLAY, PAUSE, EDIT, DELETE, FULLSCREEN, EXIT_FULLSCREEN, SETTINGS }
+internal enum class LibraryGlyph { LARGE, LIST, PLAY, PAUSE, EDIT, DELETE, FULLSCREEN, EXIT_FULLSCREEN, SETTINGS, CROP_FREE, CROP_LOCK, ROTATE_LEFT, ROTATE_RIGHT, RESET, COPY, REPLACE }
 
 @Composable
 internal fun LibraryIcon(glyph: LibraryGlyph, color: Color = LocalContentColor.current) {
@@ -32,6 +32,39 @@ internal fun LibraryIcon(glyph: LibraryGlyph, color: Color = LocalContentColor.c
         fun box(x: Int, y: Int, width: Int, height: Int) =
             drawRect(color, dot(x, y), Size(width * u, height * u), style = Stroke(1.8f * u))
         when (glyph) {
+            LibraryGlyph.CROP_FREE, LibraryGlyph.CROP_LOCK -> {
+                segment(5, 3, 5, 19)
+                segment(5, 19, 21, 19)
+                segment(3, 5, 19, 5)
+                segment(19, 5, 19, 21)
+                if (glyph == LibraryGlyph.CROP_LOCK) box(9, 9, 6, 6)
+            }
+            LibraryGlyph.ROTATE_LEFT, LibraryGlyph.ROTATE_RIGHT, LibraryGlyph.RESET -> {
+                val left = glyph != LibraryGlyph.ROTATE_RIGHT
+                val start = if (left) 205f else -25f
+                val sweep = if (left) -275f else 275f
+                drawArc(color, start, sweep, false, dot(5, 5), Size(14f * u, 14f * u),
+                    style = Stroke(2f * u, cap = StrokeCap.Round))
+                if (left) {
+                    segment(4, 5, 4, 11)
+                    segment(4, 11, 10, 11)
+                } else {
+                    segment(20, 5, 20, 11)
+                    segment(20, 11, 14, 11)
+                }
+                if (glyph == LibraryGlyph.RESET) drawCircle(color, 1.8f * u, dot(12, 12))
+            }
+            LibraryGlyph.COPY -> {
+                box(7, 7, 13, 13)
+                segment(4, 4, 14, 4)
+                segment(4, 4, 4, 14)
+            }
+            LibraryGlyph.REPLACE -> {
+                segment(4, 8, 20, 8)
+                segment(20, 8, 16, 4)
+                segment(4, 16, 20, 16)
+                segment(4, 16, 8, 20)
+            }
             LibraryGlyph.SETTINGS -> {
                 drawCircle(color, 7f * u, dot(12, 12), style = Stroke(2f * u))
                 drawCircle(color, 2.3f * u, dot(12, 12), style = Stroke(1.8f * u))

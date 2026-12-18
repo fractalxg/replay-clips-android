@@ -42,8 +42,8 @@ Incremente `versionCode` em `app/build.gradle.kts` em cada versão e envie uma t
 
 ```sh
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
-git tag -a v0.3.6 -m "Replay Capturas v0.3.6"
-git push origin v0.3.6
+git tag -a v0.3.7 -m "Replay Capturas v0.3.7"
+git push origin v0.3.7
 ```
 
 ## Biblioteca de capturas
@@ -71,3 +71,5 @@ Em **Configurações → Captura**, escolha **Resolução da tela** para captura
 Toque no cartão para abrir. Segure o cartão para selecionar clipes e prints, excluir ou criar um pack com os prints selecionados. Na edição de prints, arraste para delimitar e mover o recorte, gire a imagem e escolha salvar como cópia ou substituir. No player, toque para pausar ou reproduzir e dê dois toques nas laterais para voltar ou avançar cinco segundos. Em tela cheia, toque nas laterais de um print para navegar entre os prints.
 
 Na captura da tela inteira com o botão flutuante ativo, o buraco negro pode aparecer na gravação. Ao compartilhar um app específico, o Android exclui a sobreposição.
+
+No editor de prints, puxe os cantos ou as bordas da grade para redimensionar. Use **Livre** para ajustar os lados independentemente ou **Proporção original** para manter o formato da imagem. Arraste dentro da seleção para movê-la. **Fechar botão**, no menu flutuante, oculta a sobreposição e mantém a sessão de captura ativa.

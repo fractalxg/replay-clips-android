@@ -139,7 +139,11 @@ class CaptureService : Service() {
                 intent.getBooleanExtra(SESSION_OVERLAY, false) && Settings.canDrawOverlays(this)
             ) {
                 runCatching {
-                    val view = FloatingSave(this, activePalette(options), options.iconSizeDp, options.movingIcon) { print ->
+                    val view = FloatingSave(this, activePalette(options), options.iconSizeDp, options.movingIcon, hide = {
+                        overlay?.close()
+                        overlay = null
+                        if (!saving) update(sessionMessage)
+                    }) { print ->
                         if (print) schedulePrint(fromOverlay = true)
                         else if (recording && !saving && pendingPrint == null) save(fromOverlay = true)
                     }

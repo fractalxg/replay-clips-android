@@ -14,6 +14,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -62,6 +64,7 @@ internal fun PrintViewer(photo: ScreenPrint, close: () -> Unit, rename: (String)
     var renaming by remember { mutableStateOf(false) }
     var filename by remember(photo.name) { mutableStateOf(photo.name) }
     var crop by remember(photo.uri) { mutableStateOf(PhotoCrop(0f..1f, 0f..1f)) }
+    var locked by rememberSaveable(photo.uri) { mutableStateOf(false) }
     var turns by remember(photo.uri) { mutableIntStateOf(0) }
     var replacePending by remember { mutableStateOf(false) }
     val oriented = remember(image, turns) {
@@ -103,7 +106,7 @@ internal fun PrintViewer(photo: ScreenPrint, close: () -> Unit, rename: (String)
                     val bitmap = oriented
                     if (bitmap != null) {
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            PhotoSelection(bitmap, crop, editing && !saving) { crop = it }
+                            PhotoSelection(bitmap, crop, editing && !saving, locked) { crop = it }
                         }
                     } else {
                         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9), contentAlignment = Alignment.Center) {
@@ -120,27 +123,32 @@ internal fun PrintViewer(photo: ScreenPrint, close: () -> Unit, rename: (String)
                         FilledTonalButton(onClick = {
                             message = null
                             editing = true
-                        }, enabled = bitmap != null) { Text("Recortar") }
+                        }, enabled = bitmap != null) { LibraryIcon(LibraryGlyph.CROP_FREE); Spacer(Modifier.width(8.dp)); Text("Recortar") }
                     } else {
-                        Text("Arraste para marcar o recorte. Depois, arraste dentro da seleção para movê-la.")
-                        Row {
-                            TextButton(enabled = !saving, onClick = {
+                        Text("Puxe as alças para redimensionar. Arraste dentro da área para mover.",
+                            style = MaterialTheme.typography.bodySmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = !locked, enabled = !saving, onClick = { locked = false },
+                                label = { Text("Livre") }, leadingIcon = { LibraryIcon(LibraryGlyph.CROP_FREE) })
+                            FilterChip(selected = locked, enabled = !saving, onClick = {
+                                locked = true
+                                crop = crop.originalRatio()
+                            }, label = { Text("Proporção original") }, leadingIcon = { LibraryIcon(LibraryGlyph.CROP_LOCK) })
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CropTool(LibraryGlyph.ROTATE_LEFT, "Girar à esquerda", !saving) {
                                 turns = (turns + 3) % 4
                                 crop = PhotoCrop(0f..1f, 0f..1f)
-                            }) { Text("Girar ↶") }
-                            TextButton(enabled = !saving, onClick = {
+                            }
+                            CropTool(LibraryGlyph.ROTATE_RIGHT, "Girar à direita", !saving) {
                                 turns = (turns + 1) % 4
                                 crop = PhotoCrop(0f..1f, 0f..1f)
-                            }) { Text("Girar ↷") }
-                            TextButton(enabled = !saving, onClick = {
+                            }
+                            CropTool(LibraryGlyph.RESET, "Redefinir recorte", !saving) {
                                 turns = 0
                                 crop = PhotoCrop(0f..1f, 0f..1f)
-                            }) { Text("Redefinir") }
+                            }
                         }
-                        Text("Limites horizontais", style = MaterialTheme.typography.labelMedium)
-                        RangeSlider(crop.x, { crop = crop.copy(x = it) }, enabled = !saving)
-                        Text("Limites verticais", style = MaterialTheme.typography.labelMedium)
-                        RangeSlider(crop.y, { crop = crop.copy(y = it) }, enabled = !saving)
                         Button(enabled = bitmap != null && crop.valid && (crop.changed || turns != 0) && !saving, onClick = {
                             val target = bitmap ?: return@Button
                             val selection = crop
@@ -161,9 +169,9 @@ internal fun PrintViewer(photo: ScreenPrint, close: () -> Unit, rename: (String)
                                     saving = false
                                 }
                             }
-                        }) { Text(if (saving) "Salvando…" else "Salvar como cópia") }
+                        }) { LibraryIcon(LibraryGlyph.COPY); Spacer(Modifier.width(8.dp)); Text(if (saving) "Salvando…" else "Salvar como cópia") }
                         OutlinedButton(enabled = bitmap != null && crop.valid && (crop.changed || turns != 0) && !saving,
-                            onClick = { replacePending = true }) { Text("Substituir original") }
+                            onClick = { replacePending = true }) { LibraryIcon(LibraryGlyph.REPLACE); Spacer(Modifier.width(8.dp)); Text("Substituir original") }
                     }
                     message?.let { Text(it) }
                     TextButton(onClick = close, enabled = !saving) { Text("Fechar") }
@@ -241,38 +249,55 @@ private fun ZoomablePrint(image: Bitmap, navigate: (Int) -> Unit) {
 }
 
 @Composable
-private fun PhotoSelection(image: Bitmap, crop: PhotoCrop, editing: Boolean, onChange: (PhotoCrop) -> Unit) {
+private fun CropTool(glyph: LibraryGlyph, label: String, enabled: Boolean, action: () -> Unit) {
+    FilledTonalIconButton(onClick = action, enabled = enabled, modifier = Modifier.semantics {
+        contentDescription = label
+    }) {
+        LibraryIcon(glyph)
+    }
+}
+
+@Composable
+private fun PhotoSelection(image: Bitmap, crop: PhotoCrop, editing: Boolean, locked: Boolean,
+    onChange: (PhotoCrop) -> Unit) {
     val change by rememberUpdatedState(onChange)
     val currentCrop by rememberUpdatedState(crop)
     val ratio = image.width.toFloat() / image.height
-    val interactions = if (editing) Modifier.pointerInput(image) {
-        var origin = Offset.Zero
-        var endpoint = Offset.Zero
-        var moving: PhotoCrop? = null
-        fun normalized(point: Offset) = Offset((point.x / size.width).coerceIn(0f, 1f),
-            (point.y / size.height).coerceIn(0f, 1f))
-        detectDragGestures(onDragStart = {
-            origin = it
-            endpoint = it
-            val point = normalized(it)
-            moving = currentCrop.takeIf { box -> box.changed && point.x in box.x && point.y in box.y }
-        }) { input, amount ->
-            input.consume()
-            endpoint += amount
-            val a = normalized(origin)
-            val b = normalized(endpoint)
-            val box = moving
-            if (box == null) change(PhotoCrop(minOf(a.x, b.x)..maxOf(a.x, b.x), minOf(a.y, b.y)..maxOf(a.y, b.y)))
-            else {
-                val dx = (b.x - a.x).coerceIn(-box.x.start, 1f - box.x.endInclusive)
-                val dy = (b.y - a.y).coerceIn(-box.y.start, 1f - box.y.endInclusive)
-                change(PhotoCrop((box.x.start + dx)..(box.x.endInclusive + dx),
-                    (box.y.start + dy)..(box.y.endInclusive + dy)))
+    val interactions = if (editing) Modifier.pointerInput(image, locked) {
+        var box: PhotoCrop? = null
+        var handle = CropHandle(0, 0)
+        var delta = Offset.Zero
+        fun edge(position: Float, start: Float, end: Float, hit: Float): Int {
+            val first = kotlin.math.abs(position - start)
+            val last = kotlin.math.abs(position - end)
+            return when {
+                minOf(first, last) > hit -> 0
+                first <= last -> -1
+                else -> 1
             }
+        }
+        detectDragGestures(onDragStart = { point ->
+            val current = currentCrop
+            val x = point.x / size.width
+            val y = point.y / size.height
+            val hitX = 20.dp.toPx() / size.width
+            val hitY = 20.dp.toPx() / size.height
+            handle = CropHandle(edge(x, current.x.start, current.x.endInclusive, hitX),
+                edge(y, current.y.start, current.y.endInclusive, hitY))
+            box = current.takeIf {
+                x in (it.x.start - hitX)..(it.x.endInclusive + hitX) &&
+                    y in (it.y.start - hitY)..(it.y.endInclusive + hitY)
+            }
+            delta = Offset.Zero
+        }) { input, amount ->
+            val base = box ?: return@detectDragGestures
+            input.consume()
+            delta += amount
+            change(base.drag(handle, delta.x / size.width, delta.y / size.height, locked))
         }
     } else Modifier
     Image(image.asImageBitmap(), "Print", contentScale = ContentScale.FillBounds,
-        modifier = Modifier.heightIn(max = 320.dp).aspectRatio(ratio).then(interactions)
+        modifier = Modifier.heightIn(max = 360.dp).aspectRatio(ratio).then(interactions)
             .drawWithContent {
                 drawContent()
                 if (editing) {
@@ -280,12 +305,36 @@ private fun PhotoSelection(image: Bitmap, crop: PhotoCrop, editing: Boolean, onC
                     val top = crop.y.start * size.height
                     val right = crop.x.endInclusive * size.width
                     val bottom = crop.y.endInclusive * size.height
-                    val dim = Color.Black.copy(alpha = 0.55f)
+                    val w = right - left
+                    val h = bottom - top
+                    val dim = Color.Black.copy(alpha = 0.58f)
                     drawRect(dim, Offset.Zero, Size(size.width, top))
                     drawRect(dim, Offset(0f, bottom), Size(size.width, size.height - bottom))
-                    drawRect(dim, Offset(0f, top), Size(left, bottom - top))
-                    drawRect(dim, Offset(right, top), Size(size.width - right, bottom - top))
-                    drawRect(Color.White, Offset(left, top), Size(right - left, bottom - top), style = Stroke(2.dp.toPx()))
+                    drawRect(dim, Offset(0f, top), Size(left, h))
+                    drawRect(dim, Offset(right, top), Size(size.width - right, h))
+                    drawRect(Color.White, Offset(left, top), Size(w, h), style = Stroke(1.dp.toPx()))
+                    val grid = Color.White.copy(alpha = 0.55f)
+                    for (line in 1..2) {
+                        val x = left + w * line / 3f
+                        val y = top + h * line / 3f
+                        drawLine(grid, Offset(x, top), Offset(x, bottom), 1.dp.toPx())
+                        drawLine(grid, Offset(left, y), Offset(right, y), 1.dp.toPx())
+                    }
+                    val grip = minOf(14.dp.toPx(), w / 3f, h / 3f)
+                    val stroke = 3.dp.toPx()
+                    for (sideX in listOf(-1, 1)) for (sideY in listOf(-1, 1)) {
+                        val p = Offset(if (sideX < 0) left else right, if (sideY < 0) top else bottom)
+                        drawLine(Color.White, p, p - Offset(sideX * grip, 0f), stroke)
+                        drawLine(Color.White, p, p - Offset(0f, sideY * grip), stroke)
+                    }
+                    for (y in listOf(top, bottom)) {
+                        val mid = (left + right) / 2f
+                        drawLine(Color.White, Offset(mid - grip / 2f, y), Offset(mid + grip / 2f, y), stroke)
+                    }
+                    for (x in listOf(left, right)) {
+                        val mid = (top + bottom) / 2f
+                        drawLine(Color.White, Offset(x, mid - grip / 2f), Offset(x, mid + grip / 2f), stroke)
+                    }
                 }
             })
 }
