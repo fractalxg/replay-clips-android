@@ -142,14 +142,28 @@ class MainActivity : ComponentActivity() {
             val updates = rememberReplayUpdates(updateRequest)
             val status by CaptureService.status.collectAsState()
             val saved by CaptureService.saved.collectAsState()
-            val clips by produceState(emptyList<Clip>(), refresh, saved) {
+            val allClips by produceState(emptyList<Clip>(), refresh, saved) {
                 value = withContext(Dispatchers.IO) { readClips() }
             }
-            val prints by produceState(emptyList<ScreenPrint>(), refresh, saved) {
+            val allPrints by produceState(emptyList<ScreenPrint>(), refresh, saved) {
                 value = withContext(Dispatchers.IO) { runCatching { ScreenPrints.list(this@MainActivity) }.getOrDefault(emptyList()) }
             }
             val screenPalette by CaptureService.screenPalette.collectAsState()
             var captureFilter by rememberSaveable { mutableStateOf("Todos") }
+            val folderPrefs = remember { getSharedPreferences("captureFolders", MODE_PRIVATE) }
+            var folders by remember {
+                mutableStateOf<Folders>(folderPrefs.all.keys.associateWith {
+                    folderPrefs.getStringSet(it, emptySet()).orEmpty().toSet()
+                })
+            }
+            var activeFolder by rememberSaveable { mutableStateOf<String?>(null) }
+            val members = folders[activeFolder]
+            val clips = remember(allClips, members) {
+                if (members == null) allClips else allClips.filter { it.uri.toString() in members }
+            }
+            val prints = remember(allPrints, members) {
+                if (members == null) allPrints else allPrints.filter { it.uri.toString() in members }
+            }
             val captures = remember(clips, prints, captureFilter) {
                 buildList<LibraryCapture> {
                     if (captureFilter != "Prints") addAll(clips.map { LibraryCapture.Video(it) })
@@ -176,6 +190,21 @@ class MainActivity : ComponentActivity() {
             }
             var exporting by remember { mutableStateOf(false) }
             var settingsTab by rememberSaveable { mutableStateOf(false) }
+            fun openFolder(next: Folders, name: String?) {
+                if (next != folders) {
+                    val editor = folderPrefs.edit().clear()
+                    next.forEach { (folder, ids) -> editor.putStringSet(folder, ids) }
+                    editor.apply()
+                    folders = next
+                }
+                activeFolder = name
+                captureFilter = "Todos"
+                selectedCaptures = emptySet()
+                selecting = false
+            }
+            androidx.activity.compose.BackHandler(!settingsTab && (selecting || activeFolder != null)) {
+                openFolder(folders, if (selecting) activeFolder else null)
+            }
             val scope = rememberCoroutineScope()
             val saveOptions: (CaptureOptions) -> Unit = { next ->
                 options = next
@@ -240,7 +269,9 @@ class MainActivity : ComponentActivity() {
                             item {
                                 Surface(shape = panelCardShape, color = MaterialTheme.colorScheme.surface) {
                                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text("Capturas salvas", style = MaterialTheme.typography.titleLarge)
+                                        FolderBar(folders, activeFolder, selectedCaptures.map { it.toString() }.toSet(), ::openFolder)
+                                        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                                        Text(activeFolder ?: "Capturas salvas", style = MaterialTheme.typography.titleLarge)
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             for (filter in listOf("Todos", "Clipes", "Prints")) {
                                                 FilterChip(selected = captureFilter == filter, onClick = {
@@ -283,7 +314,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
-                            if (captures.isEmpty()) item { Text("As capturas salvas aparecem aqui e na galeria.") }
+                            if (captures.isEmpty()) item { Text(if (activeFolder != null) "Nenhuma captura nesta seleção. Na biblioteca, segure uma captura e toque em Mover para pasta." else "As capturas salvas aparecem aqui e na galeria.") }
                             items(captures, key = { it.key }) { capture ->
                                 when (capture) {
                                     is LibraryCapture.Photo -> {
