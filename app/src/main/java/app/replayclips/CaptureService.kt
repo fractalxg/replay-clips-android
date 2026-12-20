@@ -12,6 +12,8 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
+import android.graphics.PixelFormat
+import android.media.ImageReader
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.MediaCodec
@@ -50,7 +52,8 @@ class CaptureService : Service() {
     private var playback: PlaybackAudio? = null
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
-    private var capturedAspect: Float? = null
+    private var contentSize: Pair<Int, Int>? = null
+    private var printReader: ImageReader? = null
     private var captureOptions: CaptureOptions? = null
     private var encodedSize: Pair<Int, Int>? = null
     private var surface: Surface? = null
@@ -120,7 +123,7 @@ class CaptureService : Service() {
 
             captureOptions = options
             val (width, height) = displaySize()
-            capturedAspect = width.toFloat() / height
+            contentSize = width to height
             val dimensions = encoderSize(width, height, quality)
             startEncoder(dimensions, options)
             display = screen.createVirtualDisplay("Replay Clips", dimensions.first, dimensions.second,
@@ -219,7 +222,11 @@ class CaptureService : Service() {
 
     private fun resizeCapture(width: Int, height: Int) {
         if (width <= 0 || height <= 0) return
-        capturedAspect = width.toFloat() / height
+        if (printReader != null && contentSize != (width to height)) {
+            cancelNativePrint()
+            if (!recording) return
+        }
+        contentSize = width to height
         val target = display ?: return
         val options = captureOptions ?: return
         try {
@@ -318,14 +325,10 @@ class CaptureService : Service() {
         val prepare = Runnable {
             overlay?.setPrintObscured(true)
             val take = Runnable {
-                pendingPrint = null
-                if (recording) {
-                    try { save(fromOverlay = fromOverlay, print = true) }
-                    finally { overlay?.setPrintObscured(false) }
-                }
+                if (recording) readNativePrint(fromOverlay)
             }
             pendingPrint = take
-            // Allow the compositor and encoder to deliver a frame after the overlay is hidden.
+            // Allow the compositor to hide the overlay before attaching the reader.
             main.postDelayed(take, if (overlay != null) 300L else 0L)
         }
         pendingPrint = prepare
@@ -333,25 +336,76 @@ class CaptureService : Service() {
         main.postDelayed(prepare, (wait - if (overlay != null) 300L else 0L).coerceAtLeast(0L))
     }
 
-    private fun save(fromOverlay: Boolean = false, print: Boolean = false) {
+    // Android 14+ permits only one virtual display per projection. Swap the
+    // output briefly, keeping the codec, replay history and audio session alive.
+    private fun readNativePrint(fromOverlay: Boolean) {
+        fun complete(bitmap: Bitmap?) {
+            cancelNativePrint()
+            if (recording) save(fromOverlay, print = true, nativeFrame = bitmap)
+        }
+        try {
+            val target = checkNotNull(display)
+            val (width, height) = checkNotNull(contentSize)
+            val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+            printReader = reader
+            reader.setOnImageAvailableListener({
+                if (printReader !== reader) return@setOnImageAvailableListener
+                val bitmap = runCatching { reader.acquireLatestImage()?.use { it.toPrint() } }
+                    .onFailure { Log.w(TAG, "Falha na leitura do print", it) }.getOrNull()
+                complete(bitmap)
+            }, main)
+            target.surface = null
+            target.resize(width, height, resources.displayMetrics.densityDpi)
+            target.surface = reader.surface
+            val timeout = Runnable { if (printReader === reader) complete(null) }
+            pendingPrint = timeout
+            main.postDelayed(timeout, 800L)
+        } catch (failure: Exception) {
+            Log.w(TAG, "Usando quadro do vídeo para o print", failure)
+            complete(null)
+        }
+    }
+
+    private fun cancelNativePrint() {
+        pendingPrint?.let(main::removeCallbacks)
+        pendingPrint = null
+        overlay?.setPrintObscured(false)
+        val reader = printReader ?: return
+        printReader = null
+        try {
+            val target = checkNotNull(display)
+            val (width, height) = checkNotNull(encodedSize)
+            target.surface = null
+            target.resize(width, height, resources.displayMetrics.densityDpi)
+            target.surface = surface
+        } catch (failure: Exception) {
+            Log.e(TAG, "Falha ao retomar o vídeo", failure)
+            finish("Não foi possível retomar a captura.")
+        } finally {
+            reader.close()
+        }
+    }
+
+    private fun save(fromOverlay: Boolean = false, print: Boolean = false, nativeFrame: Bitmap? = null) {
         val options = CaptureOptions.read(this)
         if (print && !options.printsEnabled || !print && !options.clipsEnabled) return
         val feedbackOverlay = overlay
-        val video = videoFormat ?: return waitForVideo()
+        val video = videoFormat
+        if (nativeFrame == null && video == null) return waitForVideo()
         val audio = audioFormat
         val buffer = history ?: return
-        val snapshot = buffer.snapshot(audio != null)
-        if (snapshot.isEmpty()) return waitForVideo()
+        val snapshot = if (nativeFrame == null) buffer.snapshot(audio != null) else emptyList()
+        if (nativeFrame == null && snapshot.isEmpty()) return waitForVideo()
         saving = true
         runCatching { feedbackOverlay?.startSaving(showGoldenWave = fromOverlay && options.gravityRipple) }
         val rippleOrigin = if (fromOverlay && options.gravityRipple) feedbackOverlay?.gravityOrigin() else null
         update(if (print) "Salvando print…" else "Salvando clipe…")
-        val sourceAspect = capturedAspect
+        val sourceAspect = contentSize?.let { it.first.toFloat() / it.second }
         val printSize = encodedSize
         writer.execute {
             val sampleColors = fromOverlay && options.screenColors
-            val frame = if (rippleOrigin != null || sampleColors || print) {
-                runCatching { readRippleFrame(snapshot, video, if (print) printSize?.first ?: 640 else 640,
+            val frame = nativeFrame ?: if (rippleOrigin != null || sampleColors || print) {
+                runCatching { readRippleFrame(snapshot, checkNotNull(video), if (print) printSize?.first ?: 640 else 640,
                     if (print) printSize?.second ?: 360 else 360) }.getOrNull()
             } else null
             val extracted = if (sampleColors && frame != null) colorsFromFrame(frame) else null
@@ -373,7 +427,7 @@ class CaptureService : Service() {
                 val trimmed = trimCaptureMargins(original, sourceAspect)
                 try { ScreenPrints.save(this, trimmed) } finally { if (trimmed !== original) trimmed.recycle() }
             } else null
-            val result = if (!print) runCatching { export(snapshot, video, audio) } else null
+            val result = if (!print) runCatching { export(snapshot, checkNotNull(video), audio) } else null
             val failure = printResult?.exceptionOrNull() ?: result?.exceptionOrNull()
             val success = printResult?.isSuccess ?: (result?.isSuccess == true)
             val coverUri = if (fromOverlay) result?.getOrNull()?.takeIf { uri ->
@@ -384,7 +438,7 @@ class CaptureService : Service() {
                     .isSuccess
             } else null
             main.post {
-                buffer.releaseSnapshot()
+                if (nativeFrame == null) buffer.releaseSnapshot()
                 saving = false
                 if (success) {
                     coverUri?.let(::notifyCoverChanged)
@@ -397,7 +451,12 @@ class CaptureService : Service() {
                     Log.e(TAG, "Falha ao exportar clipe", failure)
                 }
                 val media = if (print) "print" else "clipe"
-                val message = if (success) "${media.replaceFirstChar { it.uppercaseChar() }} salvo na galeria" else "Não foi possível salvar o $media."
+                val message = when {
+                    !success -> "Não foi possível salvar o $media."
+                    nativeFrame != null -> "Print salvo • ${nativeFrame.width} × ${nativeFrame.height}"
+                    print -> "Print salvo usando a qualidade do vídeo"
+                    else -> "Clipe salvo na galeria"
+                }
                 Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
                 if (!destroyed && recording) update("$message • $sessionMessage")
                 if (!destroyed && !recording) {
@@ -520,7 +579,9 @@ class CaptureService : Service() {
     }
 
     private fun releaseCapture() {
-        capturedAspect = null
+        contentSize = null
+        printReader?.close()
+        printReader = null
         captureOptions = null
         encodedSize = null
         pendingPrint?.let(main::removeCallbacks)
