@@ -26,6 +26,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -157,7 +160,7 @@ class MainActivity : ComponentActivity() {
                 })
             }
             var activeFolder by rememberSaveable { mutableStateOf<String?>(null) }
-            val members = folders[activeFolder]
+            val members = activeFolder?.let { folders[it] }
             val clips = remember(allClips, members) {
                 if (members == null) allClips else allClips.filter { it.uri.toString() in members }
             }
@@ -271,7 +274,26 @@ class MainActivity : ComponentActivity() {
                                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         FolderBar(folders, activeFolder, selectedCaptures.map { it.toString() }.toSet(), ::openFolder)
                                         HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                                        Text(activeFolder ?: "Capturas salvas", style = MaterialTheme.typography.titleLarge)
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(activeFolder ?: "Capturas salvas", style = MaterialTheme.typography.titleLarge)
+                                                Text("${clips.size} clipes  •  ${prints.size} prints",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            for (compact in listOf(false, true)) {
+                                                FilledTonalIconToggleButton(
+                                                    checked = compactClips == compact,
+                                                    onCheckedChange = {
+                                                        compactClips = compact
+                                                        displayPreferences.edit().putBoolean("compact", compact).apply()
+                                                    },
+                                                    modifier = Modifier.semantics {
+                                                        contentDescription = if (compact) "Lista" else "Imagem grande"
+                                                    }
+                                                ) { LibraryIcon(if (compact) LibraryGlyph.LIST else LibraryGlyph.LARGE) }
+                                            }
+                                        }
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             for (filter in listOf("Todos", "Clipes", "Prints")) {
                                                 FilterChip(selected = captureFilter == filter, onClick = {
@@ -280,16 +302,6 @@ class MainActivity : ComponentActivity() {
                                                     selectedCaptures = emptySet()
                                                 }, label = { Text(filter) })
                                             }
-                                        }
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            FilterChip(selected = !compactClips, onClick = {
-                                                compactClips = false
-                                                displayPreferences.edit().putBoolean("compact", false).apply()
-                                            }, label = { Text("Imagem grande") }, leadingIcon = { LibraryIcon(LibraryGlyph.LARGE) })
-                                            FilterChip(selected = compactClips, onClick = {
-                                                compactClips = true
-                                                displayPreferences.edit().putBoolean("compact", true).apply()
-                                            }, label = { Text("Lista") }, leadingIcon = { LibraryIcon(LibraryGlyph.LIST) })
                                         }
                                         if (selecting) {
                                             Text("${selectedCaptures.size} selecionados", style = MaterialTheme.typography.labelLarge)
