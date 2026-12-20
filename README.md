@@ -42,8 +42,8 @@ Incremente `versionCode` em `app/build.gradle.kts` em cada versão e envie uma t
 
 ```sh
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
-git tag -a v0.3.8 -m "Replay Capturas v0.3.8"
-git push origin v0.3.8
+git tag -a v0.3.9 -m "Replay Capturas v0.3.9"
+git push origin v0.3.9
 ```
 
 ## Biblioteca de capturas
