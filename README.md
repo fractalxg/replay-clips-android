@@ -19,7 +19,7 @@ A captura usa H.264. A disponibilidade de cada perfil depende do codificador do 
 
 ## Clipes salvos
 
-Escolha **Imagem grande** ou **Lista**. Toque na capa para reproduzir no app, use **Tela cheia** para ampliar ou escolha **Editar** e **Excluir** no player. No modo **Lista**, toque em **Selecionar clipes** para excluir vários de uma vez. Ao salvar pelo buraco negro, a capa automática usa o quadro da gravação no momento do toque. Durante a reprodução, **Usar quadro como capa** salva a imagem do ponto atual. Use **Renomear clipe** no editor para atualizar o nome na galeria. Use **Editar**, selecione um intervalo e toque em **Manter trecho**. Use **Prévia do trecho** para reproduzir somente o intervalo marcado no seletor. Repita para selecionar outros intervalos. Os trechos são unidos na ordem do vídeo original, incluindo o áudio quando disponível. **Salvar como cópia** guarda o original. **Substituir original** salva a edição e só então remove o arquivo antigo. Se o Android pedir autorização para remover o original e você cancelar, a edição fica disponível como cópia. **Excluir** remove o clipe selecionado do app e da galeria depois da confirmação.
+Escolha **Imagem grande** ou **Lista**. Toque na capa para reproduzir no app, use **Tela cheia** para ampliar ou escolha **Editar** e **Excluir** no player. No modo **Lista**, toque em **Selecionar capturas** para excluir vários de uma vez. Ao salvar pelo buraco negro, a capa automática usa o quadro da gravação no momento do toque. Durante a reprodução, **Usar quadro como capa** salva a imagem do ponto atual. Use **Renomear clipe** no editor para atualizar o nome na galeria. Use **Editar**, selecione um intervalo e toque em **Manter trecho**. Use **Prévia do trecho** para reproduzir somente o intervalo marcado no seletor. Repita para selecionar outros intervalos. Os trechos são unidos na ordem do vídeo original, incluindo o áudio quando disponível. **Salvar como cópia** guarda o original. **Substituir original** salva a edição e só então remove o arquivo antigo. Se o Android pedir autorização para remover o original e você cancelar, a edição fica disponível como cópia. **Excluir** remove o clipe selecionado do app e da galeria depois da confirmação.
 
 ## Baixar e atualizar
 
@@ -42,11 +42,17 @@ Incremente `versionCode` em `app/build.gradle.kts` em cada versão e envie uma t
 
 ```sh
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
-git tag -a v0.3.7 -m "Replay Capturas v0.3.7"
-git push origin v0.3.7
+git tag -a v0.3.8 -m "Replay Capturas v0.3.8"
+git push origin v0.3.8
 ```
 
 ## Biblioteca de capturas
+
+Use **+ Nova pasta** na página inicial para organizar clipes e prints juntos. Segure uma captura, marque outras e escolha **Mover para pasta** ou **+ Nova pasta**. **Biblioteca** mostra todas as capturas. Cada captura pode pertencer a uma pasta. As pastas são locais à instalação. Remover uma pasta mantém os arquivos na galeria.
+
+O tema padrão Fractal usa fundo escuro e destaques em verde-menta e azul. As cores extraídas pelo botão flutuante continuam disponíveis em **Aparência**.
+
+O print usa a resolução da tela ou do app compartilhado, mesmo com vídeo em 480p. A projeção envia um quadro RGBA diretamente para o PNG. O vídeo pode ficar brevemente sem novos quadros durante essa troca. Se a leitura direta falhar ou demorar mais de 800 ms, o app tenta extrair o print do vídeo e informa isso no aviso de salvamento.
 
 **Minhas capturas** reúne clipes e prints por ordem de captura. Use os filtros **Todos**, **Clipes** e **Prints** e escolha **Imagem grande** ou **Lista**. Os prints em imagem grande usam a resolução original do PNG. Toque no print para abrir, ver em tela cheia, renomear ou recortar. Um recorte é salvo como uma nova imagem PNG. Use dois dedos para ampliar um print em tela cheia. Quando o Android informa as dimensões do conteúdo, novos prints eliminam as margens adicionadas pelo enquadramento da captura.
 
