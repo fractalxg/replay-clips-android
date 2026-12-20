@@ -32,7 +32,7 @@ internal class FloatingSave(
     palette: Palette,
     sizeDp: Int,
     initialMovement: Boolean,
-    private val hide: () -> Unit,
+    private val stopCapture: () -> Unit,
     private val save: (Boolean) -> Unit
 ) {
     private val windows = context.getSystemService(WindowManager::class.java)
@@ -69,7 +69,7 @@ internal class FloatingSave(
         val actions = buildList<Pair<String, Boolean?>>() {
             if (options.printsEnabled) add("Tirar print" to true)
             if (options.clipsEnabled) add("Salvar clipe" to false)
-            add("Fechar botão" to null)
+            add("Fechar" to null)
         }
         val column = android.widget.LinearLayout(context).apply {
             orientation = android.widget.LinearLayout.VERTICAL
@@ -116,12 +116,16 @@ internal class FloatingSave(
         }
         return TextView(context).apply {
             text = title
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), 0, dp(10), 0)
-            compoundDrawablePadding = dp(8)
-            setCompoundDrawablesRelative(CaptureActionGlyph(print, accent).apply {
-                setBounds(0, 0, dp(21), dp(21))
-            }, null, null, null)
+            if (print == null) {
+                gravity = Gravity.CENTER
+            } else {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), 0, dp(10), 0)
+                compoundDrawablePadding = dp(8)
+                setCompoundDrawablesRelative(CaptureActionGlyph(print, accent).apply {
+                    setBounds(0, 0, dp(21), dp(21))
+                }, null, null, null)
+            }
             setTextColor(Color.WHITE)
             textSize = 14f
             setTypeface(typeface, Typeface.BOLD)
@@ -130,7 +134,7 @@ internal class FloatingSave(
             isFocusable = true
             setOnClickListener {
                 closeMenu()
-                if (print == null) hide() else save(print)
+                if (print == null) stopCapture() else save(print)
             }
             accessibilityDelegate = object : View.AccessibilityDelegate() {
                 override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {

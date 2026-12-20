@@ -78,4 +78,4 @@ Toque no cartão para abrir. Segure o cartão para selecionar clipes e prints, e
 
 Na captura da tela inteira com o botão flutuante ativo, o buraco negro pode aparecer na gravação. Ao compartilhar um app específico, o Android exclui a sobreposição.
 
-No editor de prints, puxe os cantos ou as bordas da grade para redimensionar. Use **Livre** para ajustar os lados independentemente ou **Proporção original** para manter o formato da imagem. Arraste dentro da seleção para movê-la. **Fechar botão**, no menu flutuante, oculta a sobreposição e mantém a sessão de captura ativa.
+No editor de prints, puxe os cantos ou as bordas da grade para redimensionar. Use **Livre** para ajustar os lados independentemente ou **Proporção original** para manter o formato da imagem. Arraste dentro da seleção para movê-la. **Fechar**, no menu flutuante, encerra a captura e remove o botão e a notificação.

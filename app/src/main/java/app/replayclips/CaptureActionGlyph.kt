@@ -7,7 +7,7 @@ import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
 
-internal class CaptureActionGlyph(private val photo: Boolean?, color: Int) : Drawable() {
+internal class CaptureActionGlyph(private val photo: Boolean, color: Int) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = color
         strokeWidth = 1.8f
@@ -15,12 +15,12 @@ internal class CaptureActionGlyph(private val photo: Boolean?, color: Int) : Dra
         style = Paint.Style.STROKE
     }
     private val detail = Path().apply {
-        if (photo == true) {
+        if (photo) {
             moveTo(7f, 7f)
             lineTo(9f, 4f)
             lineTo(15f, 4f)
             lineTo(17f, 7f)
-        } else if (photo == false) {
+        } else {
             moveTo(16f, 10f)
             lineTo(22f, 6f)
             lineTo(22f, 18f)
@@ -32,14 +32,9 @@ internal class CaptureActionGlyph(private val photo: Boolean?, color: Int) : Dra
         val save = canvas.save()
         canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
         canvas.scale(bounds.width() / 24f, bounds.height() / 24f)
-        if (photo == null) {
-            canvas.drawLine(6f, 6f, 18f, 18f, paint)
-            canvas.drawLine(18f, 6f, 6f, 18f, paint)
-        } else {
-            canvas.drawRoundRect(2f, 7f, if (photo) 22f else 16f, 20f, 3f, 3f, paint)
-            canvas.drawPath(detail, paint)
-            if (photo) canvas.drawCircle(12f, 13f, 3.6f, paint)
-        }
+        canvas.drawRoundRect(2f, 7f, if (photo) 22f else 16f, 20f, 3f, 3f, paint)
+        canvas.drawPath(detail, paint)
+        if (photo) canvas.drawCircle(12f, 13f, 3.6f, paint)
         canvas.restoreToCount(save)
     }
 
