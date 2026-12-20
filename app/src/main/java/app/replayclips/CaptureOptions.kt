@@ -13,8 +13,7 @@ internal data class CaptureOptions(
     val seconds: Int = 30,
     val quality: VideoQuality = VideoQuality.NATIVE,
     val audio: Boolean = true,
-    val appPalette: AppPalette = AppPalette.LAVANDA,
-    val iconPalette: Palette = Palette.NEBULA,
+    val iconPalette: Palette = Palette.DEFAULT,
     val iconSizeDp: Int = 60,
     val gravityRipple: Boolean = true,
     val movingIcon: Boolean = false,
@@ -27,7 +26,7 @@ internal data class CaptureOptions(
         preferences(context).edit()
             .putInt("seconds", seconds).putString("quality", quality.name)
             .putBoolean("audio", audio)
-            .putString("appPalette", appPalette.name).putString("iconPalette", iconPalette.name)
+            .putString("iconPalette", iconPalette.name)
             .putInt("iconSizeDp", iconSizeDp)
             .putBoolean("gravityRipple", gravityRipple).putBoolean("movingIcon", movingIcon)
             .putBoolean("clipsEnabled", clipsEnabled).putBoolean("printsEnabled", printsEnabled)
@@ -44,10 +43,9 @@ internal data class CaptureOptions(
                 seconds = prefs.getInt("seconds", 30).coerceIn(5, 180),
                 quality = VideoQuality.entries.firstOrNull { it.name == prefs.getString("quality", null) } ?: VideoQuality.NATIVE,
                 audio = prefs.getBoolean("audio", true),
-                appPalette = AppPalette.fromPreference(prefs.getString("appPalette", null)),
-                iconPalette = (Palette.entries + ScreenPalettes.read(context)).firstOrNull {
+                iconPalette = ScreenPalettes.read(context).firstOrNull {
                     it.name == prefs.getString("iconPalette", null)
-                } ?: Palette.NEBULA,
+                } ?: Palette.DEFAULT,
                 iconSizeDp = prefs.getInt("iconSizeDp", when (prefs.getString("iconSize", null)) {
                     "SMALL" -> 48
                     "LARGE" -> 76

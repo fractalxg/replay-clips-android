@@ -1,5 +1,7 @@
 package app.replayclips
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -32,12 +34,12 @@ internal fun PanelHeader(settings: Boolean, toggle: () -> Unit) {
 
 @Composable
 internal fun CaptureHero(options: CaptureOptions, status: CaptureService.Status) {
-    val palette = options.appPalette
+    val palette = AppPalette
     Surface(color = palette.accent, contentColor = palette.onAccent, shape = panelHeroShape) {
-        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(palette.primary, palette.accent))).padding(22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("REPLAY CAPTURAS", style = MaterialTheme.typography.labelLarge, letterSpacing = 2.sp)
+                    Text(if (status.active) "●  CAPTURANDO" else "REPLAY CAPTURAS", style = MaterialTheme.typography.labelLarge, letterSpacing = 1.sp)
                     Text("${options.seconds} s", style = MaterialTheme.typography.displayLarge,
                         fontWeight = FontWeight.Black, letterSpacing = (-3).sp)
                     Text(options.quality.label, style = MaterialTheme.typography.labelMedium)

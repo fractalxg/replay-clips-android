@@ -183,11 +183,11 @@ class MainActivity : ComponentActivity() {
             }
             SideEffect {
                 androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = options.appPalette.light
-                    isAppearanceLightNavigationBars = options.appPalette.light
+                    isAppearanceLightStatusBars = false
+                    isAppearanceLightNavigationBars = false
                 }
             }
-            val palette = options.appPalette
+            val palette = AppPalette
             MaterialTheme(colorScheme = remember(palette) { palette.scheme() }) {
                 Scaffold(containerColor = palette.page, contentWindowInsets = WindowInsets.safeDrawing) { padding ->
                     LazyColumn(

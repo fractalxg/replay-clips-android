@@ -121,18 +121,11 @@ internal fun AppearanceSettings(
                 }
                 FilledTonalButton(onClick = { savePalette(captured) }) { Text("Salvar paleta capturada") }
             }
-            Text("Paleta do app", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (palette in AppPalette.entries) {
-                    PaletteChoice(palette.label, listOf(palette.page, palette.primary, palette.accent),
-                        options.appPalette == palette) { change(options.copy(appPalette = palette)) }
-                }
-            }
             Text("Cores do buraco negro", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (palette in Palette.entries + savedPalettes) {
+                for (palette in listOf(Palette.DEFAULT) + savedPalettes) {
                     PaletteChoice(palette.label, listOf(Color(palette.base), Color(palette.accent), Color(palette.highlight)),
-                        options.iconPalette == palette) { change(options.copy(iconPalette = palette, screenColors = false)) }
+                        !options.screenColors && options.iconPalette == palette) { change(options.copy(iconPalette = palette, screenColors = false)) }
                 }
             }
             Text("Tamanho do ícone • ${options.iconSizeDp} dp",
