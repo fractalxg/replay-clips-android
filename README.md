@@ -44,9 +44,26 @@ Abra **Configurações → Atualizações → Verificar atualizações**. Quando
 
 As versões até a v0.3.0 foram assinadas com chaves de depuração. A migração para uma versão de produção exige reinstalação. Preserve as capturas da galeria antes de migrar. As próximas versões de produção usam a mesma chave de assinatura.
 
+## Tecnologias
+
+| Tecnologia | Uso no app |
+| --- | --- |
+| Kotlin 2.1.20 e corrotinas Android 1.10.1 | Lógica da aplicação e operações de leitura, gravação, exportação e download fora da interface. |
+| Jetpack Compose e Material 3 | Biblioteca, configurações, diálogos e ferramentas de edição. O projeto usa o Compose BOM 2025.04.01. |
+| MediaProjection e VirtualDisplay | Captura autorizada da tela inteira ou de um app, com ajuste de resolução e orientação. |
+| AudioPlaybackCapture e AudioRecord | Captura de áudio interno quando o Android e o app de origem permitem. |
+| MediaCodec, MediaMuxer e MediaMetadataRetriever | Codificação de vídeo H.264 e áudio AAC, gravação em MP4 e extração de quadros para prints e capas. O histórico retroativo usa arquivos temporários no cache. |
+| AndroidX Media3 1.6.1 | ExoPlayer para reproduzir clipes e Transformer para recortar e juntar trechos. |
+| Canvas, Bitmap e WindowManager | Desenho e animação do botão flutuante, efeitos de ondulação e edição de prints. |
+| MediaStore e seletor de arquivos do Android | Publicação dos clipes e prints na galeria e escolha do destino dos packs. |
+| PdfDocument e ZipOutputStream | Exportação dos packs em PDF, com uma foto por página, ou ZIP, com os PNGs selecionados. |
+| GitHub Releases, HTTPS e AndroidX FileProvider | Consulta de novas versões, download do APK e entrega ao instalador do Android após validar pacote, versão e assinatura. |
+| Gradle Wrapper 8.11.1, Android Gradle Plugin 8.9.2, JDK 17 e JUnit 4 | Compilação e testes. O projeto usa SDK mínimo 29 e SDK de compilação e alvo 35. |
+| GitHub Actions, zipalign e apksigner | Compilação, lint, testes, alinhamento, assinatura e publicação do APK. |
+
 ## Desenvolvimento e publicação
 
-O app usa Kotlin, Jetpack Compose, MediaProjection e Media3. Use JDK 17, Android SDK 35 e o Gradle Wrapper do repositório.
+Para compilar, use JDK 17 e Android SDK 35 com o Gradle Wrapper do repositório. No Windows, execute o mesmo comando com `gradlew.bat`.
 
 ```sh
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
